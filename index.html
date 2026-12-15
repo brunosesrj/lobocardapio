@@ -38,6 +38,7 @@
     button, input, textarea, select { font: inherit; }
     img { max-width: 100%; }
     #products-grid { min-width: 0; }
+    .product-card > div:first-child img { display: block; width: 100%; height: 100%; object-fit: cover; }
     .product-card { min-width: 0; -webkit-tap-highlight-color: transparent; }
     #category-filters { overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
     .cat-pill { scroll-snap-align: start; min-height: 40px; }
@@ -811,10 +812,10 @@
         empty.classList.remove('hidden');
       } else {
         empty.classList.add('hidden');
-        grid.innerHTML = filtered.map(p => `
+        grid.innerHTML = filtered.map((p, index) => `
           <article data-id="${escapeHtml(p.id)}" role="button" tabindex="0" aria-label="Ampliar ${escapeHtml(p.name)}" class="product-card group bg-white rounded-2xl border border-amber-200/80 overflow-hidden shadow-sm hover:shadow-lg hover:border-orange-400 transition cursor-zoom-in flex flex-col">
             <div class="relative aspect-square bg-amber-50 overflow-hidden">
-              <img src="${escapeHtml(p.photo)}" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition duration-300 ${p.available ? '' : 'grayscale opacity-75'}" />
+              <img src="${escapeHtml(p.photo)}" alt="${escapeHtml(p.name)}" loading="${index < 4 ? \'eager\' : \'lazy\'}" class="block w-full h-full object-cover group-hover:scale-105 transition duration-300 ${p.available ? '' : 'grayscale opacity-75'}" />
               ${hasMultipleCats ? `<span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold bg-[#0b2545]/90 text-amber-300 shadow-sm max-w-[85%] truncate">${escapeHtml(p.category)}</span>` : ''}
               ${!p.available ? '<span class="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full text-[9px] font-semibold bg-stone-900/85 text-white">Indisponível</span>' : ''}
               <span class="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-white/90 text-[#0b2545] flex items-center justify-center shadow" aria-hidden="true"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></span>
