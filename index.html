@@ -147,7 +147,7 @@
         <div id="category-filters" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
 
         <!-- Products Grid -->
-        <div id="products-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+        <div id="products-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4"></div>
 
         <!-- Empty State -->
         <div id="empty-state" class="hidden bg-white rounded-3xl border border-amber-200 p-10 text-center space-y-3 shadow-sm">
@@ -673,15 +673,17 @@
       } else {
         empty.classList.add('hidden');
         grid.innerHTML = filtered.map(p => `
-          <article data-id="${escapeHtml(p.id)}" class="product-card group bg-white rounded-3xl border border-amber-200/80 overflow-hidden shadow-sm hover:shadow-lg transition cursor-pointer flex flex-col">
-            <div class="relative aspect-[4/5] bg-amber-50 overflow-hidden">
-              <img src="${escapeHtml(p.photo)}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300 ${p.available ? '' : 'grayscale opacity-75'}" />
-              ${hasMultipleCats ? `<span class="absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-bold bg-[#0b2545]/90 text-amber-300 shadow-sm">${escapeHtml(p.category)}</span>` : ''}
-              ${!p.available ? '<span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-900/85 text-white">Indisponível</span>' : ''}
+          <article data-id="${escapeHtml(p.id)}" role="button" tabindex="0" aria-label="Ampliar ${escapeHtml(p.name)}" class="product-card group bg-white rounded-2xl border border-amber-200/80 overflow-hidden shadow-sm hover:shadow-lg hover:border-orange-400 transition cursor-zoom-in flex flex-col">
+            <div class="relative aspect-square bg-amber-50 overflow-hidden">
+              <img src="${escapeHtml(p.photo)}" alt="${escapeHtml(p.name)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300 ${p.available ? '' : 'grayscale opacity-75'}" />
+              ${hasMultipleCats ? `<span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold bg-[#0b2545]/90 text-amber-300 shadow-sm max-w-[85%] truncate">${escapeHtml(p.category)}</span>` : ''}
+              ${!p.available ? '<span class="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full text-[9px] font-semibold bg-stone-900/85 text-white">Indisponível</span>' : ''}
+              <span class="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-white/90 text-[#0b2545] flex items-center justify-center shadow" aria-hidden="true"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></span>
             </div>
-            <div class="p-4 sm:p-5 flex-1 flex flex-col gap-1.5">
-              <h3 class="text-base font-extrabold text-[#0b2545] group-hover:text-orange-600 transition">${escapeHtml(p.name)}</h3>
-              <p class="text-sm text-stone-600 line-clamp-2 leading-relaxed">${escapeHtml(p.description)}</p>
+            <div class="p-2.5 sm:p-3 flex-1 flex flex-col gap-1">
+              <h3 class="text-xs sm:text-sm font-extrabold text-[#0b2545] group-hover:text-orange-600 transition line-clamp-2">${escapeHtml(p.name)}</h3>
+              <p class="text-[10px] sm:text-xs text-stone-600 line-clamp-1 leading-snug">${escapeHtml(p.description)}</p>
+              <p class="text-[9px] text-orange-600 font-semibold mt-0.5">Toque para ampliar</p>
             </div>
           </article>
         `).join('');
@@ -871,6 +873,13 @@
     document.getElementById('products-grid').addEventListener('click', (e) => {
       const card = e.target.closest('.product-card');
       if (!card) return;
+      openProductModal(card.dataset.id);
+    });
+    document.getElementById('products-grid').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('.product-card');
+      if (!card) return;
+      e.preventDefault();
       openProductModal(card.dataset.id);
     });
 
