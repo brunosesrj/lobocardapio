@@ -734,10 +734,9 @@
               ${!p.available ? '<span class="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full text-[9px] font-semibold bg-stone-900/85 text-white">Indisponível</span>' : ''}
               <span class="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-white/90 text-[#0b2545] flex items-center justify-center shadow" aria-hidden="true"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></span>
             </div>
-            <div class="p-2.5 sm:p-3 flex-1 flex flex-col gap-1">
+            <div class="p-2.5 sm:p-3 flex-1 flex flex-col gap-0.5">
               <h3 class="text-xs sm:text-sm font-extrabold text-[#0b2545] group-hover:text-orange-600 transition line-clamp-2">${escapeHtml(p.name)}</h3>
               <p class="text-[10px] sm:text-xs text-stone-600 line-clamp-1 leading-snug">${escapeHtml(p.description)}</p>
-              <p class="text-[9px] text-orange-600 font-semibold mt-0.5">Toque para ampliar</p>
             </div>
           </article>
         `).join('');
