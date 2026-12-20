@@ -578,7 +578,7 @@
     }
 
     function mapCloudProduct(row) {
-      return { id: row.id, name: row.name, category: row.category, description: row.description || '', photo: row.photo_url, available: !!row.available, stockControlEnabled: !!row.stock_control_enabled, stockQuantity: Number(row.stock_quantity ?? 0) };
+      return { id: row.id, name: row.name, category: row.category, description: row.description || '', photo: row.photo_url, available: !!row.available };
     }
 
     async function loadProductsFromCloud() {
@@ -683,7 +683,7 @@
     }
 
     function renderPublicMenu() {
-      const visibleProducts = appState.products.filter(p => p.available && (!p.stockControlEnabled || p.stockQuantity > 0));
+      const visibleProducts = appState.products.filter(p => p.available);
       const categories = ['Todos', ...Array.from(new Set(visibleProducts.map(p => p.category).filter(Boolean)))];
       if (!categories.includes(activeCategory)) {
         activeCategory = 'Todos';
