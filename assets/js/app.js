@@ -126,6 +126,8 @@
     let activeAdminTab = 'products';
     let currentUser = null;
     let currentPdvUser = null;
+    let currentLocationId = 'cooler';
+    let currentUserLocations = [];
     let pdvSettings = { sale_price: 7, courtesy_discount_percent: 50, cost_per_unit: 3.5, commission_per_unit: 1 };
     let pdvCart = [];
     // Mantém a mesma chave durante uma tentativa/repetição do mesmo carrinho.
@@ -169,7 +171,10 @@
         showToast('Não foi possível sincronizar os produtos. Confira a conexão antes de continuar.', 'error');
         return;
       }
-      appState.products = (data || []).map(mapCloudProduct);
+      const { data: inventory, error: inventoryError } = await supabaseClient.from('pdv_product_inventory').select('product_id,quantity,minimum').eq('location_id', currentLocationId);
+      if (inventoryError) throw inventoryError;
+      const byProduct = new Map((inventory || []).map(row => [row.product_id, row]));
+      appState.products = (data || []).map(row => ({...mapCloudProduct(row), stockQuantity:Number(byProduct.get(row.id)?.quantity || 0), stockMinimum:Number(byProduct.get(row.id)?.minimum || 0), stockControlEnabled:true}));
       renderViews();
     }
 
@@ -244,6 +249,17 @@
       const { data, error } = await supabaseClient.from('pdv_users').select('*').eq('id', currentUser.id).eq('active', true).single();
       if (error || !data) throw new Error('Este login ainda não está habilitado no PDV. Peça ao administrador para vinculá-lo.');
       currentPdvUser = data;
+      const { data: assigned, error: locationError } = await supabaseClient.from('pdv_user_locations').select('location_id,pdv_locations(name)').eq('user_id', currentUser.id);
+      if (locationError) throw locationError;
+      currentUserLocations = assigned || [];
+      if (!currentUserLocations.length) throw new Error('Este usuário não possui ponto de venda associado.');
+      currentLocationId = currentUserLocations.length === 1 ? currentUserLocations[0].location_id : (currentLocationId || 'cooler');
+      const selector = document.getElementById('pdv-location');
+      if (selector) {
+        selector.innerHTML = currentUserLocations.map(x => `<option value="${x.location_id}">${escapeHtml(x.pdv_locations?.name || x.location_id)}</option>`).join('');
+        selector.value = currentLocationId;
+        selector.classList.toggle('hidden', currentUserLocations.length < 2);
+      }
     }
     async function loadPdvSettings() {
       const settingsQuery = currentPdvUser?.role === 'admin'
@@ -276,21 +292,21 @@
     // A interface informa saldo; integridade e permissões devem ser garantidas
     // também no backend/banco.
     async function loadInventory() {
-      const { data, error } = await supabaseClient.from('products').select('id,name,available,stock_control_enabled,stock_quantity,stock_minimum,contains_alcohol').order('name');
+      const { data, error } = await supabaseClient.from('pdv_product_inventory').select('product_id,quantity,minimum,products(id,name,available,stock_control_enabled,contains_alcohol)').eq('location_id',currentLocationId).order('product_id');
       if (error) throw error;
-      const rows = data || [];
+      const rows = (data || []).map(r => ({...r.products,id:r.product_id,stock_quantity:r.quantity,stock_minimum:r.minimum,stock_control_enabled:true})).filter(r=>r.id);
       const low = rows.filter(p => p.stock_control_enabled && p.stock_quantity <= p.stock_minimum);
       document.getElementById('inventory-alerts').innerHTML = low.length ? `<div class="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-800 font-semibold">⚠️ ${low.length} sabor(es) no mínimo ou abaixo: ${low.map(p=>escapeHtml(p.name)).join(', ')}.</div>` : '<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800">Estoque dentro dos mínimos configurados.</div>';
       document.getElementById('inventory-products').innerHTML = rows.map(p => `<div class="grid grid-cols-1 sm:grid-cols-[1fr_110px_110px_120px] gap-2 items-center rounded-xl border border-stone-200 p-3"><div><strong class="text-sm text-[#0b2545]">${escapeHtml(p.name)}</strong><div class="text-xs text-stone-500">${p.stock_control_enabled?`Atual: ${p.stock_quantity} • mínimo: ${p.stock_minimum}`:'Contagem inicial pendente'}${p.contains_alcohol?' • contém álcool':''}</div></div><label class="text-xs font-semibold">Quantidade<input type="number" min="0" step="1" id="stock-qty-${p.id}" value="${p.stock_quantity}" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm"></label><label class="text-xs font-semibold">Mínimo<input type="number" min="0" step="1" id="stock-min-${p.id}" value="${p.stock_minimum}" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm"></label><button data-stock-save="${p.id}" class="rounded-lg bg-orange-600 text-white px-3 py-2 text-sm font-bold">Salvar estoque</button></div>`).join('') || '<p class="text-sm text-stone-500">Nenhum produto cadastrado.</p>';
-      const { data: moves, error: moveError } = await supabaseClient.from('pdv_inventory_movements').select('id,movement_type,quantity_delta,quantity_before,quantity_after,created_at,products(name),pdv_users(display_name)').order('created_at',{ascending:false}).limit(30);
+      const { data: moves, error: moveError } = await supabaseClient.from('pdv_inventory_movements').select('id,movement_type,quantity_delta,quantity_before,quantity_after,created_at,products(name),pdv_users(display_name)').eq('location_id',currentLocationId).order('created_at',{ascending:false}).limit(30);
       if (moveError) throw moveError;
-      const labels={initial:'Contagem inicial',entry:'Reposição',sale:'Venda',courtesy:'Cortesia',adjustment:'Ajuste'};
+      const labels={initial:'Contagem inicial',entry:'Reposição',sale:'Venda',courtesy:'Cortesia',adjustment:'Ajuste',transfer_out:'Transferência enviada',transfer_in:'Transferência recebida',return_out:'Devolução enviada',return_in:'Devolução recebida'};
       document.getElementById('inventory-history').innerHTML = `<table class="min-w-full text-xs sm:text-sm"><thead><tr class="text-left border-b"><th class="p-2">Data</th><th class="p-2">Sabor</th><th class="p-2">Movimento</th><th class="p-2">Variação</th><th class="p-2">Saldo</th><th class="p-2">Responsável</th></tr></thead><tbody>${(moves||[]).map(m=>`<tr class="border-b"><td class="p-2">${new Date(m.created_at).toLocaleString('pt-BR')}</td><td class="p-2">${escapeHtml(m.products?.name||'Produto')}</td><td class="p-2">${labels[m.movement_type]||m.movement_type}</td><td class="p-2">${m.quantity_delta>0?'+':''}${m.quantity_delta}</td><td class="p-2">${m.quantity_after}</td><td class="p-2">${escapeHtml(m.pdv_users?.display_name||'Sistema')}</td></tr>`).join('')||'<tr><td colspan="6" class="p-3 text-stone-500">Ainda não há movimentações.</td></tr>'}</tbody></table>`;
     }
     async function saveInventoryRow(id) {
       const qty=Number(document.getElementById(`stock-qty-${id}`).value), min=Number(document.getElementById(`stock-min-${id}`).value);
       if(!Number.isInteger(qty)||qty<0||!Number.isInteger(min)||min<0){showToast('Use quantidades inteiras iguais ou maiores que zero.','error');return;}
-      const {error}=await supabaseClient.from('products').update({stock_control_enabled:true,stock_quantity:qty,stock_minimum:min}).eq('id',id);
+      const {error}=await supabaseClient.from('pdv_product_inventory').upsert({product_id:id,location_id:currentLocationId,quantity:qty,minimum:min,updated_at:new Date().toISOString()},{onConflict:'product_id,location_id'});
       if(error){console.error(error);showToast('Não foi possível atualizar o estoque.','error');return;}
       await loadProductsFromCloud(); await loadInventory(); showToast('Estoque atualizado.');
     }
@@ -345,7 +361,7 @@
     async function loadTodaySales() {
       const start = todayISO();
       let q = dateRangeFilter(start, start);
-      q = q.eq('seller_id', currentUser.id);
+      q = q.eq('seller_id', currentUser.id).eq('location_id', currentLocationId);
       const { data, error } = await q;
       if (error) throw error;
       const showFinancials = currentPdvUser?.role === 'admin';
@@ -887,6 +903,7 @@
 
     document.getElementById('pdv-payment').addEventListener('change', updatePdvPreview);
     document.getElementById('pdv-menu-search').addEventListener('input', renderPdvProductMenu);
+    document.getElementById('pdv-location')?.addEventListener('change', async e => { currentLocationId=e.target.value; pdvCart=[]; pendingSaleTransactionId=null; renderPdvCart(); try { await loadProductsFromCloud(); await loadTodaySales(); if(activeAdminTab==='inventory') await loadInventory(); } catch(err){ showToast('Não foi possível trocar o ponto de venda.','error'); } });
     document.getElementById('pdv-menu-categories').addEventListener('click',e=>{
       const btn=e.target.closest('[data-pdv-category]');if(!btn)return;
       pdvMenuCategory=btn.dataset.pdvCategory;renderPdvProductMenu();
@@ -921,7 +938,7 @@
       // Assim, uma repetição após timeout não cria uma segunda transação.
       pendingSaleTransactionId ||= crypto.randomUUID();
       const transactionId=pendingSaleTransactionId;
-      const payload=pdvCart.map(item=>({transaction_id:transactionId,seller_id:currentUser.id,product_id:item.product_id,sale_type:type,quantity:item.quantity,payment_method:paymentMethod}));
+      const payload=pdvCart.map(item=>({transaction_id:transactionId,seller_id:currentUser.id,product_id:item.product_id,location_id:currentLocationId,sale_type:type,quantity:item.quantity,payment_method:paymentMethod}));
       const button=document.getElementById('pdv-submit');
       button.disabled=true;
       try {
