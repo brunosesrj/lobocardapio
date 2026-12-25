@@ -48,11 +48,9 @@ async function loadProducts(){
  if(!db){console.error('Supabase não inicializado.');return;}
  const {data,error}=await db.from('v_public_menu_products').select('*').eq('location_id',locationId).order('name');
  if(error){console.error('Falha ao carregar produtos:',error);$('products-grid').innerHTML='<p class="col-span-full py-8 text-center">Não foi possível carregar o cardápio. Tente novamente.</p>';return;}
- const since=new Date(Date.now()-7*24*60*60*1000).toISOString();
- const {data:sales,error:salesError}=await db.from('pdv_sales').select('product_id,quantity').eq('location_id',locationId).eq('sale_type','sale').gte('created_at',since);
+ const {data:sales,error:salesError}=await db.rpc('pdv_public_sales_ranking',{p_location_id:locationId});
  if(salesError)console.warn('Não foi possível carregar o ranking semanal; os sabores serão ordenados por disponibilidade e nome.',salesError);
- state.salesByProduct=new Map();
- (sales||[]).forEach(row=>{const id=String(row.product_id);state.salesByProduct.set(id,(state.salesByProduct.get(id)||0)+Number(row.quantity||0));});
+ state.salesByProduct=new Map((sales||[]).map(row=>[String(row.product_id),Number(row.units_sold||0)]));
  state.products=(data||[]).map(row=>({...row,photo:row.photo_url,stockControlEnabled:row.stock_control_enabled,stockQuantity:row.stock_quantity,containsAlcohol:row.contains_alcohol}));render();
 }
 loadProducts();
