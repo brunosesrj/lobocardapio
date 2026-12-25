@@ -2,7 +2,7 @@
 (()=>{'use strict';
 const SUPABASE_URL='https://ucybpkbdiykuzqteuihh.supabase.co',SUPABASE_KEY='sb_publishable_XMMU_U1gFsUR7iT4KYn-Ww_T38s-MDb';
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY),$=id=>document.getElementById(id);
-const state={products:[],category:'Todos',query:''};
+const locationId=location.pathname.toLowerCase().endsWith('/loja.html')?'loja':'cooler';\nconst state={products:[],category:'Todos',query:''};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const isPaused=p=>!(p.available===true||p.available==='true');
 const isSoldOut=p=>{const enabled=p.stockControlEnabled===true||p.stock_control_enabled===true||p.stockControlEnabled==='true'||p.stock_control_enabled==='true';const qty=Number(p.stockQuantity??p.stock_quantity??0);return enabled&&qty<=0;};
@@ -37,9 +37,9 @@ $('btn-close-product-modal').addEventListener('click',()=>$('product-modal').cla
 $('product-modal').addEventListener('click',e=>{if(e.target.id==='product-modal')$('product-modal').classList.add('hidden');});
 async function loadProducts(){
  if(!db){console.error('Supabase não inicializado.');return;}
- const {data,error}=await db.from('products').select('*').order('created_at',{ascending:false});
+ const {data,error}=await db.from('v_public_menu_products').select('*').eq('location_id',locationId).order('name');
  if(error){console.error('Falha ao carregar produtos:',error);$('products-grid').innerHTML='<p class="col-span-full py-8 text-center">Não foi possível carregar o cardápio. Tente novamente.</p>';return;}
- state.products=(data||[]).map(row=>({...row,photo:row.photo||row.photo_url,stockControlEnabled:row.stockControlEnabled??row.stock_control_enabled,stockQuantity:row.stockQuantity??row.stock_quantity,containsAlcohol:row.containsAlcohol??row.contains_alcohol}));render();
+ state.products=(data||[]).map(row=>({...row,photo:row.photo_url,stockControlEnabled:row.stock_control_enabled,stockQuantity:row.stock_quantity,containsAlcohol:row.contains_alcohol}));render();
 }
 loadProducts();
 })();
