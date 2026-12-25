@@ -255,10 +255,12 @@
       if (locationError) throw locationError;
       currentUserLocations = assigned || [];
       if (!currentUserLocations.length) throw new Error('Este usuário não possui ponto de venda associado.');
-      currentLocationId = currentUserLocations.length === 1 ? currentUserLocations[0].location_id : '';
+      currentLocationId = currentUserLocations.length === 1
+        ? currentUserLocations[0].location_id
+        : (currentUserLocations.some(x => x.location_id === 'loja') ? 'loja' : currentUserLocations[0].location_id);
       const selector = document.getElementById('pdv-location');
       if (selector) {
-        selector.innerHTML = (currentUserLocations.length > 1 ? '<option value="">Selecione o ponto de venda</option>' : '') + currentUserLocations.map(x => `<option value="${x.location_id}">${escapeHtml(x.pdv_locations?.name || x.location_id)}</option>`).join('');
+        selector.innerHTML = currentUserLocations.map(x => `<option value="${x.location_id}">${escapeHtml(x.pdv_locations?.name || x.location_id)}</option>`).join('');
         selector.value = currentLocationId;
         selector.classList.toggle('hidden', currentUserLocations.length < 2);
       }
