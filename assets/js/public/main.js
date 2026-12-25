@@ -3,12 +3,20 @@
 const SUPABASE_URL='https://ucybpkbdiykuzqteuihh.supabase.co',SUPABASE_KEY='sb_publishable_XMMU_U1gFsUR7iT4KYn-Ww_T38s-MDb';
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY),$=id=>document.getElementById(id);
 const locationId=location.pathname.toLowerCase().endsWith('/loja.html')?'loja':'cooler';
-const state={products:[],category:'Todos',query:''};
+const state={products:[],salesByProduct:new Map(),category:'Todos',query:''};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const isPaused=p=>!(p.available===true||p.available==='true');
 const isSoldOut=p=>{const enabled=p.stockControlEnabled===true||p.stock_control_enabled===true||p.stockControlEnabled==='true'||p.stock_control_enabled==='true';const qty=Number(p.stockQuantity??p.stock_quantity??0);return enabled&&qty<=0;};
 function render(){
- const products=state.products.filter(p=>!isPaused(p)),cats=['Todos',...new Set(products.map(p=>p.category).filter(Boolean))];
+ const products=state.products.filter(p=>!isPaused(p));
+ products.sort((a,b)=>{
+  const aOut=isSoldOut(a),bOut=isSoldOut(b);
+  if(aOut!==bOut)return aOut?1:-1;
+  const salesDiff=(state.salesByProduct.get(String(b.id))||0)-(state.salesByProduct.get(String(a.id))||0);
+  if(salesDiff!==0)return salesDiff;
+  return String(a.name||'').localeCompare(String(b.name||''),'pt-BR');
+ });
+ const cats=['Todos',...new Set(products.map(p=>p.category).filter(Boolean))];
  if(!cats.includes(state.category))state.category='Todos';
  const multi=cats.length>2,filters=$('category-filters');filters.classList.toggle('hidden',!multi);
  filters.innerHTML=multi?cats.map(c=>'<button type="button" data-category="'+esc(c)+'" class="cat-pill shrink-0 px-4 py-2 rounded-full text-sm font-semibold border '+(c===state.category?'bg-orange-600 text-white border-orange-600':'bg-white text-[#0b2545] border-amber-200')+'">'+esc(c)+'</button>').join(''):'';
@@ -40,6 +48,11 @@ async function loadProducts(){
  if(!db){console.error('Supabase não inicializado.');return;}
  const {data,error}=await db.from('v_public_menu_products').select('*').eq('location_id',locationId).order('name');
  if(error){console.error('Falha ao carregar produtos:',error);$('products-grid').innerHTML='<p class="col-span-full py-8 text-center">Não foi possível carregar o cardápio. Tente novamente.</p>';return;}
+ const since=new Date(Date.now()-7*24*60*60*1000).toISOString();
+ const {data:sales,error:salesError}=await db.from('pdv_sales').select('product_id,quantity').eq('location_id',locationId).eq('sale_type','sale').gte('created_at',since);
+ if(salesError)console.warn('Não foi possível carregar o ranking semanal; os sabores serão ordenados por disponibilidade e nome.',salesError);
+ state.salesByProduct=new Map();
+ (sales||[]).forEach(row=>{const id=String(row.product_id);state.salesByProduct.set(id,(state.salesByProduct.get(id)||0)+Number(row.quantity||0));});
  state.products=(data||[]).map(row=>({...row,photo:row.photo_url,stockControlEnabled:row.stock_control_enabled,stockQuantity:row.stock_quantity,containsAlcohol:row.contains_alcohol}));render();
 }
 loadProducts();
