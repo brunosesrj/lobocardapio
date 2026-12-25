@@ -294,6 +294,8 @@
     // A interface informa saldo; integridade e permissões devem ser garantidas
     // também no backend/banco.
     async function loadInventory() {
+      const returnAllButton=document.getElementById('inventory-return-all');
+      if(returnAllButton) returnAllButton.classList.toggle('hidden',currentLocationId!=='cooler');
       const { data, error } = await supabaseClient.from('pdv_product_inventory').select('product_id,quantity,minimum,products(id,name,available,stock_control_enabled,contains_alcohol)').eq('location_id',currentLocationId).order('product_id');
       if (error) throw error;
       const rows = (data || []).map(r => ({...r.products,id:r.product_id,stock_quantity:r.quantity,stock_minimum:r.minimum,stock_control_enabled:true})).filter(r=>r.id);
@@ -1004,6 +1006,7 @@
     });
     document.getElementById('inventory-products').addEventListener('click',async e=>{const save=e.target.closest('[data-stock-save]');if(save){saveInventoryRow(save.dataset.stockSave);return;}const move=e.target.closest('[data-move-stock]');if(!move)return;const quantity=Number(prompt(currentLocationId==='loja'?'Quantidade para transferir da Loja para o Cooler:':'Quantidade restante para devolver do Cooler para a Loja:'));if(!Number.isInteger(quantity)||quantity<1)return;const from=currentLocationId,to=from==='loja'?'cooler':'loja';try{const {error}=await supabaseClient.rpc('pdv_transfer_stock',{p_product_id:move.dataset.moveStock,p_quantity:quantity,p_from:from,p_to:to,p_return:from==='cooler'});if(error)throw error;await loadProductsFromCloud();await loadInventory();showToast(from==='loja'?'Transferência para o Cooler registrada.':'Devolução para a Loja registrada.');}catch(err){console.error(err);showToast(err.message||'Não foi possível movimentar o estoque.','error');}});
     document.getElementById('inventory-refresh').addEventListener('click',async()=>{try{await loadInventory();}catch(e){showToast('Não foi possível atualizar o estoque.','error');}});
+    document.getElementById('inventory-return-all')?.addEventListener('click',async()=>{if(currentLocationId!=='cooler')return;if(!confirm('Confirma devolver todo o saldo restante do Cooler para a Loja? Esta operação será registrada no histórico.'))return;const button=document.getElementById('inventory-return-all');button.disabled=true;try{const {data,error}=await supabaseClient.rpc('pdv_return_all_cooler_stock');if(error)throw error;await loadProductsFromCloud();await loadInventory();showToast(`${data?.units_returned||0} unidade(s) devolvida(s) de ${data?.products_returned||0} sabor(es) para a Loja.`);}catch(err){console.error(err);showToast(err.message||'Não foi possível concluir a devolução em lote.','error');}finally{button.disabled=false;}});
 
     // 8) EVENTOS E FERRAMENTAS ADMINISTRATIVAS
     // Importação/exportação é restrita ao admin na interface; backend também
