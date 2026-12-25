@@ -237,6 +237,7 @@
     const todayISO = () => new Date().toLocaleDateString('en-CA');
     const dateRangeFilter = (start, end) => {
       let q = supabaseClient.from('pdv_sales').select('*, pdv_users(display_name)').order('created_at', { ascending: false });
+      if (currentLocationId) q = q.eq('location_id', currentLocationId);
       if (start) q = q.gte('created_at', new Date(`${start}T00:00:00`).toISOString());
       if (end) { const next = new Date(`${end}T00:00:00`); next.setDate(next.getDate()+1); q = q.lt('created_at', next.toISOString()); }
       return q;
