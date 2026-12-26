@@ -543,6 +543,7 @@
       document.getElementById('product-available').checked = true;
       document.getElementById('product-contains-alcohol').checked = false;
       document.getElementById('product-stock-location').value = currentLocationId || 'cooler';
+      document.getElementById('product-stock-location').disabled = false;
       document.getElementById('product-stock-initial').value = '0';
       document.getElementById('product-stock-minimum').value = '0';
       document.getElementById('product-stock-initial').disabled = false;
@@ -576,6 +577,7 @@
       document.getElementById('product-available').checked = prod.available;
       document.getElementById('product-contains-alcohol').checked = !!prod.containsAlcohol;
       document.getElementById('product-stock-location').value = currentLocationId || 'cooler';
+      document.getElementById('product-stock-location').disabled = true;
       document.getElementById('product-stock-initial').value = String(prod.stockQuantity || 0);
       document.getElementById('product-stock-initial').disabled = true;
       document.getElementById('product-stock-minimum').value = String(prod.stockMinimum || 0);
