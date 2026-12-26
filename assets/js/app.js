@@ -602,7 +602,7 @@
       endExclusive.setDate(endExclusive.getDate()+1);
       let query=supabaseClient.from('v_pdv_item_discounts')
         .select('discount_type_name,product_name,location_id,quantity,discount_unit_amount,item_discount_total,seller_id')
-        .gte('created_at',start+'T00:00:00').lt('created_at',endExclusive.toISOString());
+        .gte('created_at',new Date(start+'T00:00:00').toISOString()).lt('created_at',endExclusive.toISOString());
       if(user!=='all')query=query.eq('seller_id',user);
       const {data,error}=await query;
       if(error){showToast('Não foi possível consultar os descontos por item. Verifique se a migração está aplicada no ambiente de testes.','error');return;}
