@@ -163,6 +163,7 @@
             <i data-lucide="layout-grid" class="w-4 h-4"></i>
             Produtos
           </button>
+          <button id="tab-associations" type="button" class="admin-tab inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer text-[#0b2545] hover:bg-orange-50">🔗 Associação de produtos</button>
           <button id="tab-add" type="button" class="admin-tab inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer text-[#0b2545] hover:bg-orange-50">
             <i data-lucide="plus-circle" class="w-4 h-4"></i>
             Novo Produto
@@ -281,23 +282,6 @@
             ></textarea>
           </div>
 
-          <!-- Estoque inicial por ponto de venda -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
-            <label class="text-sm font-semibold text-[#0b2545]">Ponto de venda
-              <select id="product-stock-location" class="mt-1 w-full rounded-xl border border-sky-200 bg-white p-2.5 text-sm">
-                <option value="cooler">Cooler</option>
-                <option value="loja">Loja</option>
-              </select>
-            </label>
-            <label class="text-sm font-semibold text-[#0b2545]">Saldo inicial
-              <input id="product-stock-initial" type="number" min="0" step="1" value="0" class="mt-1 w-full rounded-xl border border-sky-200 bg-white p-2.5 text-sm" />
-            </label>
-            <label class="text-sm font-semibold text-[#0b2545]">Estoque mínimo / reposição
-              <input id="product-stock-minimum" type="number" min="0" step="1" value="0" class="mt-1 w-full rounded-xl border border-sky-200 bg-white p-2.5 text-sm" />
-            </label>
-            <p class="sm:col-span-3 text-xs text-sky-900">O saldo informado será lançado no ponto escolhido. O outro ponto começa com saldo zero. O mínimo gera alerta de reposição.</p>
-          </div>
-
           <!-- Availability -->
           <div class="flex items-center justify-between p-3.5 rounded-xl bg-amber-50/50 border border-amber-200">
             <div>
@@ -323,6 +307,28 @@
           </div>
         </form>
       </div>
+
+      <!-- Associação produto x PDV: preço e estoque pertencem a esta relação. -->
+      <section id="panel-associations" class="hidden bg-white rounded-3xl border border-amber-200 p-5 sm:p-7 shadow-sm space-y-5">
+        <div>
+          <h2 class="text-lg font-extrabold text-[#0b2545]">Associação de produtos aos pontos de venda</h2>
+          <p class="text-sm text-stone-500">Cadastre o sabor uma única vez. Aqui você decide onde ele será vendido e configura preço e estoque de cada ponto.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="text-sm font-semibold text-[#0b2545]">Ponto de venda
+            <select id="association-location" class="mt-1 w-full rounded-xl border border-amber-200 p-3">
+              <option value="cooler">Cooler</option><option value="loja">Loja</option>
+            </select>
+          </label>
+          <label class="text-sm font-semibold text-[#0b2545]">Buscar produto
+            <input id="association-search" type="search" placeholder="Nome do sabor..." class="mt-1 w-full rounded-xl border border-amber-200 p-3" />
+          </label>
+        </div>
+        <div id="association-summary" class="text-xs text-stone-500"></div>
+        <div id="association-products" class="space-y-3">
+          <p class="text-sm text-stone-500">Carregando associações...</p>
+        </div>
+      </section>
 
       <!-- PDV: sales and courtesies -->
       <div id="panel-pdv" class="hidden bg-white rounded-3xl border border-amber-200 p-5 sm:p-7 shadow-sm space-y-5">
