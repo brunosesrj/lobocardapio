@@ -547,7 +547,7 @@
       const discountTotal=application==='item'?enteredAmount*totalQty:enteredAmount;
       const validDiscount=!!selectedType&&enteredAmount>0&&(application==='item'?enteredAmount<=minUnit:enteredAmount<=subtotal);
       const total=Math.max(0,subtotal-(validDiscount?discountTotal:0));
-      document.getElementById('pdv-discount-amount-label').textContent=application==='item'?'Desconto por unidade (R$)':'Desconto no total da compra (R$)';
+      document.getElementById('pdv-discount-amount-caption').textContent=application==='item'?'Desconto por unidade (R$)':'Desconto no total da compra (R$)';
       document.getElementById('pdv-discount-help').textContent=application==='item'?'O valor informado será aplicado a cada unidade de todos os itens do carrinho.':'O valor informado será aplicado uma única vez sobre o total da compra.';
       list.innerHTML=priced.length?priced.map((x,i)=>'<div class="flex items-center justify-between gap-3 border-b border-stone-100 pb-2"><div><strong>'+escapeHtml(x.name)+'</strong><div class="text-xs text-stone-500">'+x.quantity+' × '+money(x.unit)+'</div></div><div class="flex items-center gap-2"><strong>'+money(x.quantity*x.unit)+'</strong><button type="button" data-cart-remove="'+i+'" class="text-red-700 underline text-xs">Remover</button></div></div>').join(''):'<p class="text-stone-500">Nenhum sabor adicionado.</p>';
       const unit=totalQty?total/totalQty:0;
