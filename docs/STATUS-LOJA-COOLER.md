@@ -71,3 +71,14 @@ Atualizado em 26/12/2026. Branch de trabalho: `feature/loja-cooler-multi-pdv`.
 - **Limitação intencional nesta etapa:** a tela cadastra locais e vínculos, mas não distribui quantidades entre vários freezers. O saldo operacional continua no modelo legado por PDV (`pdv_product_inventory`) até a migração transacional e conciliação. Não houve alteração dos saldos existentes.
 - JavaScript passou por verificação sintática. Preview Vercel da branch chegou a READY. Ainda falta teste funcional autenticado das ações de cadastro/vínculo/desativação e teste de regressão do PDV.
 - Nenhum merge na `main` ou publicação em produção foi realizado.
+
+
+## Tipos de desconto por PDV — 26/12/2026
+
+- Criadas as tabelas `pdv_discount_types` e `pdv_discount_type_locations`, com RLS: leitura autenticada e escrita exclusiva de administrador via `private.pdv_is_admin()`.
+- Cadastrado o tipo **Instagram**, ativo e associado inicialmente somente ao `cooler`.
+- A aba administrativa **Tipos de desconto** permite cadastrar novos motivos e associar/desassociar cada tipo à Loja e/ou Cooler, além de ativar/desativar.
+- Na frente de caixa, o seletor e campo monetário só aparecem quando o PDV atual possui ao menos um tipo de desconto ativo associado. O operador informa o valor em reais no fechamento.
+- O valor é distribuído entre os itens do carrinho e persistido em `pdv_sales.discount_amount`, com tipo e nome de desconto registrados. O trigger valida no servidor se o tipo está ativo e associado ao PDV, impede desconto sem tipo, valor negativo ou maior que o subtotal e impede combinar com cortesia.
+- O preço de venda do produto não é alterado. A soma líquida de cada linha é persistida em `total_amount`.
+- JavaScript passou pela verificação sintática. Falta teste funcional autenticado de ponta a ponta (desconto parcial, limite de subtotal, mudança de PDV, retry idempotente, relatório e cortesia). Não houve merge na `main` nem publicação em produção.
