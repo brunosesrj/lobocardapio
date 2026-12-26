@@ -592,6 +592,34 @@
       document.getElementById('perf-results').innerHTML=`<table class="min-w-full text-sm"><thead><tr class="text-left border-b"><th class="p-2">Sabor</th><th class="p-2">Vendas</th><th class="p-2">Cortesias</th><th class="p-2">Total unidades</th><th class="p-2">Faturamento</th></tr></thead><tbody>${rows.map(([name,x])=>`<tr class="border-b"><td class="p-2 font-semibold">${escapeHtml(name)}</td><td class="p-2">${x.sale}</td><td class="p-2">${x.courtesy}</td><td class="p-2 font-bold">${x.sale+x.courtesy}</td><td class="p-2">${money(x.revenue)}</td></tr>`).join('')||'<tr><td colspan="5" class="p-3 text-stone-500">Nenhum lançamento neste período.</td></tr>'}</tbody></table>`;
     }
 
+
+    async function generateDiscountReport() {
+      const start=document.getElementById('perf-start').value;
+      const end=document.getElementById('perf-end').value;
+      const user=document.getElementById('perf-user').value;
+      if(!start||!end||end<start){showToast('Informe um período válido.','error');return;}
+      const endExclusive=new Date(end+'T00:00:00');
+      endExclusive.setDate(endExclusive.getDate()+1);
+      let query=supabaseClient.from('v_pdv_item_discounts')
+        .select('discount_type_name,product_name,location_id,quantity,discount_unit_amount,item_discount_total,seller_id')
+        .gte('created_at',start+'T00:00:00').lt('created_at',endExclusive.toISOString());
+      if(user!=='all')query=query.eq('seller_id',user);
+      const {data,error}=await query;
+      if(error){showToast('Não foi possível consultar os descontos por item. Verifique se a migração está aplicada no ambiente de testes.','error');return;}
+      const grouped=new Map();
+      (data||[]).forEach(row=>{
+        const key=[row.discount_type_name,row.product_name,row.location_id].join('|');
+        const current=grouped.get(key)||{discount:row.discount_type_name,product:row.product_name,location:row.location_id,quantity:0,amount:0};
+        current.quantity+=Number(row.quantity||0);
+        current.amount+=Number(row.item_discount_total||0);
+        grouped.set(key,current);
+      });
+      const rows=[...grouped.values()].sort((a,b)=>b.quantity-a.quantity);
+      document.getElementById('discount-report-results').innerHTML='<table class="min-w-full text-sm"><thead><tr class="text-left border-b"><th class="p-2">Tipo de desconto</th><th class="p-2">Sabor</th><th class="p-2">PDV</th><th class="p-2">Unidades</th><th class="p-2">Desconto médio/un.</th><th class="p-2">Desconto concedido</th></tr></thead><tbody>'+
+        (rows.map(r=>'<tr class="border-b"><td class="p-2">'+escapeHtml(r.discount)+'</td><td class="p-2 font-semibold">'+escapeHtml(r.product)+'</td><td class="p-2">'+escapeHtml(r.location)+'</td><td class="p-2">'+r.quantity+'</td><td class="p-2">'+money(r.quantity?r.amount/r.quantity:0)+'</td><td class="p-2">'+money(r.amount)+'</td></tr>').join('')||'<tr><td colspan="6" class="p-3 text-stone-500">Nenhum item recebeu desconto neste período.</td></tr>')+'</tbody></table>';
+    }
+
+
     // 6) RENDERIZAÇÃO DA INTERFACE
     // As funções render* refletem estado no DOM; não são barreira de segurança.
     function renderHeader() {
@@ -1240,6 +1268,7 @@
     });
     document.getElementById('repasse-run').addEventListener('click',generateRepasseReport);
     document.getElementById('perf-run').addEventListener('click',generatePerformanceReport);
+    document.getElementById('discount-report-run').addEventListener('click',generateDiscountReport);
     document.getElementById('user-add').addEventListener('click',async()=>{
       const name=document.getElementById('user-display-name').value.trim(), username=document.getElementById('user-username').value.trim(), password=document.getElementById('user-password').value;
       if(!name||!username||password.length<8){showToast('Informe nome, usuário e senha com pelo menos 8 caracteres.','error');return;}
