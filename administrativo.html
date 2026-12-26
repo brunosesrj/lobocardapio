@@ -400,10 +400,19 @@
           </label>
           <p id="inventory-location-help" class="text-xs text-stone-600 pb-2">Os saldos e movimentações exibidos pertencem ao ponto selecionado.</p>
         </div>
-        <div class="flex flex-wrap gap-2"><button id="inventory-return-all" type="button" class="hidden px-4 py-2.5 rounded-xl bg-sky-700 text-white text-sm font-bold">Devolver todo o saldo do Cooler para a Loja</button></div>
+        <div class="flex flex-wrap gap-2"><button id="inventory-transfer-open" type="button" class="px-4 py-3 rounded-xl bg-sky-700 text-white text-sm font-bold">Transferir quantidades entre estoques</button></div>
         <div id="inventory-alerts" class="space-y-2"></div>
         <div id="inventory-products" class="space-y-3"></div>
         <div class="border-t border-stone-100 pt-4"><h3 class="font-bold text-[#0b2545] mb-2">Movimentações recentes</h3><div id="inventory-history" class="overflow-x-auto text-sm"></div></div>
+      </div>
+      <div id="stock-transfer-modal" class="hidden fixed inset-0 z-[100] items-center justify-center bg-slate-950/60 p-3">
+        <section class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 shadow-2xl space-y-4">
+          <div class="flex items-center justify-between gap-3"><div><h2 class="text-xl font-extrabold text-[#0b2545]">Transferência de estoque</h2><p class="text-sm text-stone-500">Escolha origem, destino e quantidade de cada sabor.</p></div><button id="stock-transfer-close" type="button" class="rounded-lg border px-3 py-2 font-bold">Fechar</button></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="text-sm font-bold">Origem<select id="stock-transfer-from" class="mt-1 w-full rounded-xl border p-3"></select></label><label class="text-sm font-bold">Destino<select id="stock-transfer-to" class="mt-1 w-full rounded-xl border p-3"></select></label></div>
+          <p class="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Digite a quantidade desejada em cada sabor. Deixe zero nos sabores que não serão transferidos. O lote será confirmado de uma só vez.</p>
+          <div id="stock-transfer-items" class="divide-y divide-stone-100"><p class="p-3 text-sm text-stone-500">Selecione a origem.</p></div>
+          <div class="flex flex-col-reverse sm:flex-row justify-end gap-2"><button id="stock-transfer-cancel" type="button" class="rounded-xl border px-4 py-3 font-semibold">Cancelar</button><button id="stock-transfer-confirm" type="button" class="rounded-xl bg-orange-600 px-4 py-3 font-bold text-white">Confirmar transferência</button></div>
+        </section>
       </div>
 
       <!-- REPASSES REPORT -->
