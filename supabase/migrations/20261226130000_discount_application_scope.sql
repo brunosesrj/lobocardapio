@@ -28,7 +28,7 @@ ALTER TABLE public.pdv_sales
 -- Cabeçalho financeiro da transação: usado somente quando o desconto é global.
 CREATE TABLE IF NOT EXISTS public.pdv_sale_transactions (
   transaction_id uuid PRIMARY KEY,
-  seller_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
+  seller_id uuid NOT NULL REFERENCES public.pdv_users(id) ON DELETE RESTRICT,
   location_id text NOT NULL REFERENCES public.pdv_locations(id) ON DELETE RESTRICT,
   discount_type_id uuid NOT NULL REFERENCES public.pdv_discount_types(id) ON DELETE RESTRICT,
   discount_type_name text NOT NULL,
@@ -57,6 +57,16 @@ WITH CHECK (
     SELECT 1 FROM public.pdv_user_locations ul
     WHERE ul.user_id = (SELECT auth.uid())
       AND ul.location_id = pdv_sale_transactions.location_id
+  )
+  AND EXISTS (
+    SELECT 1
+    FROM public.pdv_discount_types t
+    JOIN public.pdv_discount_type_locations a
+      ON a.discount_type_id=t.id
+     AND a.location_id=pdv_sale_transactions.location_id
+    WHERE t.id=pdv_sale_transactions.discount_type_id
+      AND t.ativo=true
+      AND t.aplicacao='total'
   )
 );
 
