@@ -13,6 +13,16 @@ create index if not exists movimentacoes_estoque_produto_data_idx
 create index if not exists movimentacoes_estoque_estoque_data_idx
   on public.movimentacoes_estoque (estoque_origem_id, data_hora desc);
 
+-- Carga inicial idempotente: copia os saldos legados uma única vez por estoque/produto.
+-- Não sobrescreve saldo novo em reexecuções da migração.
+insert into public.estoque_saldos(estoque_id, produto_id, quantidade)
+select pe.estoque_id, inv.product_id, greatest(inv.quantity, 0)
+  from public.pdv_product_inventory inv
+  join public.pdv_locations l on l.id = inv.location_id
+  join public.pdvs p on p.slug = l.slug and p.ativo
+  join public.pdv_estoques pe on pe.pdv_id = p.id and pe.estoque_padrao
+on conflict (estoque_id, produto_id) do nothing;
+
 alter table public.estoque_saldos enable row level security;
 
 drop policy if exists estoque_saldos_admin_select on public.estoque_saldos;
