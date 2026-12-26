@@ -130,6 +130,7 @@
     let currentUserLocations = [];
     let pdvSettings = { sale_price: 7, courtesy_discount_percent: 50, cost_per_unit: 3.5, commission_per_unit: 1 };
     let pdvCart = [];
+    let pdvDiscountTypes = [];
     // Mantém a mesma chave durante uma tentativa/repetição do mesmo carrinho.
     let pendingSaleTransactionId = null;
     let activeCategory = 'Todos';
@@ -373,6 +374,54 @@
         const {error}=await supabaseClient.from('pdv_estoques').upsert({pdv_id:pdvId,estoque_id:stockId,estoque_padrao:isDefault},{onConflict:'pdv_id,estoque_id'});if(error)throw error;await loadStorageLocations();showToast('Vínculo do estoque atualizado.');}
     }
 
+    async function loadPdvDiscountTypes() {
+      const wrap=document.getElementById('pdv-custom-discount-wrap');
+      const selector=document.getElementById('pdv-discount-type');
+      if(!currentLocationId){pdvDiscountTypes=[];wrap.classList.add('hidden');return;}
+      const {data,error}=await supabaseClient.from('pdv_discount_type_locations')
+        .select('discount_type_id,pdv_discount_types(id,nome,ativo)')
+        .eq('location_id',currentLocationId);
+      if(error) throw error;
+      pdvDiscountTypes=(data||[]).map(x=>x.pdv_discount_types).filter(x=>x&&x.ativo);
+      selector.innerHTML=pdvDiscountTypes.map(x=>'<option value="'+x.id+'">'+escapeHtml(x.nome)+'</option>').join('');
+      const visible=pdvDiscountTypes.length>0;
+      wrap.classList.toggle('hidden',!visible);
+      if(!visible){document.getElementById('pdv-discount-amount').value='';}
+      renderPdvCart();
+    }
+    async function loadDiscountAdmin() {
+      const [{data:types,error:typesError},{data:links,error:linksError}] = await Promise.all([
+        supabaseClient.from('pdv_discount_types').select('id,nome,ativo').order('nome'),
+        supabaseClient.from('pdv_discount_type_locations').select('discount_type_id,location_id')
+      ]);
+      if(typesError) throw typesError;if(linksError) throw linksError;
+      const list=document.getElementById('discount-types-list');
+      list.innerHTML=(types||[]).map(t=>{
+        const locations=(links||[]).filter(x=>x.discount_type_id===t.id).map(x=>x.location_id);
+        return '<article class="rounded-xl border border-amber-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><strong class="text-[#0b2545]">'+escapeHtml(t.nome)+'</strong><p class="text-xs text-stone-500">'+(t.ativo?'Ativo':'Inativo')+' · '+(locations.length?locations.map(escapeHtml).join(', '):'Sem PDV associado')+'</p></div><div class="flex flex-wrap gap-3 text-sm"><label class="inline-flex items-center gap-2"><input type="checkbox" data-discount-link="'+t.id+'" data-location="loja" '+(locations.includes('loja')?'checked':'')+' class="accent-orange-600"> Loja</label><label class="inline-flex items-center gap-2"><input type="checkbox" data-discount-link="'+t.id+'" data-location="cooler" '+(locations.includes('cooler')?'checked':'')+' class="accent-orange-600"> Cooler</label><label class="inline-flex items-center gap-2"><input type="checkbox" data-discount-active="'+t.id+'" '+(t.ativo?'checked':'')+' class="accent-orange-600"> Ativo</label></div></article>';
+      }).join('')||'<p class="text-sm text-stone-500">Nenhum tipo de desconto cadastrado.</p>';
+    }
+    async function createDiscountType(event) {
+      event.preventDefault();if(currentPdvUser?.role!=='admin')throw new Error('Somente o administrador pode cadastrar descontos.');
+      const nome=document.getElementById('discount-type-name').value.trim();
+      const locations=['loja','cooler'].filter(x=>document.getElementById('discount-type-'+x).checked);
+      if(!nome)throw new Error('Informe o nome do desconto.');
+      const {data:type,error}=await supabaseClient.from('pdv_discount_types').insert({nome,ativo:true}).select('id').single();
+      if(error)throw error;
+      if(locations.length){const {error:linkError}=await supabaseClient.from('pdv_discount_type_locations').insert(locations.map(location_id=>({discount_type_id:type.id,location_id})));if(linkError)throw linkError;}
+      event.target.reset();await loadDiscountAdmin();await loadPdvDiscountTypes();showToast('Tipo de desconto cadastrado.');
+    }
+    async function handleDiscountAdminChange(event) {
+      if(currentPdvUser?.role!=='admin')return;
+      const link=event.target.closest('[data-discount-link]'),active=event.target.closest('[data-discount-active]');
+      if(link){const args={discount_type_id:link.dataset.discountLink,location_id:link.dataset.location};
+        const result=link.checked?await supabaseClient.from('pdv_discount_type_locations').upsert(args,{onConflict:'discount_type_id,location_id'}):await supabaseClient.from('pdv_discount_type_locations').delete().match(args);
+        if(result.error)throw result.error;
+      }
+      if(active){const {error}=await supabaseClient.from('pdv_discount_types').update({ativo:active.checked}).eq('id',active.dataset.discountActive);if(error)throw error;}
+      await loadDiscountAdmin();await loadPdvDiscountTypes();showToast('Configuração de desconto atualizada.');
+    }
+
     // Associação de catálogo ao PDV: esta relação controla preço, mínimo e presença no menu.
     async function loadProductAssociations() {
       const selector=document.getElementById('association-location');
@@ -481,19 +530,26 @@
     function renderPdvCart() {
       const payment=document.getElementById('pdv-payment').value;
       const type=payment==='courtesy'?'courtesy':'sale';
-      const discount=type==='courtesy'?Number(pdvSettings.courtesy_discount_percent||0):0;
+      const courtesyDiscount=type==='courtesy'?Number(pdvSettings.courtesy_discount_percent||0):0;
+      const discountWrap=document.getElementById('pdv-custom-discount-wrap');
+      const hasCustomDiscount=pdvDiscountTypes.length>0&&type==='sale';
+      discountWrap.classList.toggle('hidden',!hasCustomDiscount);
+      const customAmount=hasCustomDiscount?Number(document.getElementById('pdv-discount-amount').value||0):0;
       const list=document.getElementById('pdv-cart-list');
       const totalQty=pdvCart.reduce((n,x)=>n+x.quantity,0);
-      const priced=pdvCart.map(x=>({...x,unit:Math.round(Number(x.unitPrice||0)*(1-discount/100)*100)/100}));
-      list.innerHTML=priced.length?priced.map((x,i)=>`<div class="flex items-center justify-between gap-3 border-b border-stone-100 pb-2"><div><strong>${escapeHtml(x.name)}</strong><div class="text-xs text-stone-500">${x.quantity} × ${money(x.unit)}</div></div><div class="flex items-center gap-2"><strong>${money(x.quantity*x.unit)}</strong><button type="button" data-cart-remove="${i}" class="text-red-700 underline text-xs">Remover</button></div></div>`).join(''):'<p class="text-stone-500">Nenhum sabor adicionado.</p>';
-      const total=priced.reduce((n,x)=>n+x.quantity*x.unit,0);
+      const priced=pdvCart.map(x=>({...x,unit:Math.round(Number(x.unitPrice||0)*(1-courtesyDiscount/100)*100)/100}));
+      const subtotal=priced.reduce((n,x)=>n+x.quantity*x.unit,0);
+      const validDiscount=hasCustomDiscount&&customAmount>0&&customAmount<=subtotal;
+      const total=Math.max(0,subtotal-(validDiscount?customAmount:0));
+      list.innerHTML=priced.length?priced.map((x,i)=>'<div class="flex items-center justify-between gap-3 border-b border-stone-100 pb-2"><div><strong>'+escapeHtml(x.name)+'</strong><div class="text-xs text-stone-500">'+x.quantity+' × '+money(x.unit)+'</div></div><div class="flex items-center gap-2"><strong>'+money(x.quantity*x.unit)+'</strong><button type="button" data-cart-remove="'+i+'" class="text-red-700 underline text-xs">Remover</button></div></div>').join(''):'<p class="text-stone-500">Nenhum sabor adicionado.</p>';
       const unit=totalQty?total/totalQty:0;
       const preview=document.getElementById('pdv-price-preview');
-      preview.textContent=type==='courtesy'?'Cortesia · desconto de '+Number(pdvSettings.courtesy_discount_percent||0)+'% aplicado · '+money(unit)+' por unidade · '+totalQty+' unidade(s) no carrinho · sem pagamento agora':'Venda normal · '+money(unit)+' por unidade · '+totalQty+' unidade(s) no carrinho';
+      preview.textContent=type==='courtesy'?'Cortesia · desconto de '+Number(pdvSettings.courtesy_discount_percent||0)+'% aplicado · '+money(unit)+' por unidade · '+totalQty+' unidade(s) · sem pagamento agora':(validDiscount?'Desconto '+(pdvDiscountTypes.find(x=>x.id===document.getElementById('pdv-discount-type').value)?.nome||'')+' de '+money(customAmount)+' aplicado · ':'')+'Venda normal · '+money(unit)+' por unidade · '+totalQty+' unidade(s)';
       document.getElementById('pdv-payment-help').textContent=type==='courtesy'?'Cortesia selecionada: o desconto é automático, o lançamento será registrado como cortesia e o valor ficará para repasse posterior.':'Escolha como o cliente vai pagar. Cada carrinho aceita uma única forma de pagamento.';
-      document.getElementById('pdv-cart-total').textContent=`Total: ${money(total)}`;
-      document.getElementById('pdv-submit').disabled=!pdvCart.length;
-      document.getElementById('pdv-submit').classList.toggle('opacity-50',!pdvCart.length);
+      document.getElementById('pdv-cart-total').textContent='Subtotal: '+money(subtotal)+(validDiscount?' · Desconto: -'+money(customAmount):'')+' · Total: '+money(total);
+      const valid=!!pdvCart.length&&(!hasCustomDiscount||customAmount===0||validDiscount);
+      document.getElementById('pdv-submit').disabled=!valid;
+      document.getElementById('pdv-submit').classList.toggle('opacity-50',!valid);
     }
     function updatePdvPreview() { renderPdvCart(); }
     async function loadTodaySales() {
@@ -635,11 +691,11 @@
         adminDataTools.setAttribute('aria-hidden', String(!isManager));
       }
 
-      const keys = ['products','add','associations','pdv','storages','inventory','repasses','performance','settings','users'];
+      const keys = ['products','add','associations','discounts','pdv','storages','inventory','repasses','performance','settings','users'];
       keys.forEach(key => {
         const tab=document.getElementById(`tab-${key}`), panel=document.getElementById(`panel-${key}`);
         if(!tab || !panel) return;
-        const allowed = currentPdvUser?.role === 'admin' || !['products','add','associations','storages','inventory','repasses','performance','settings','users'].includes(key);
+        const allowed = currentPdvUser?.role === 'admin' || !['products','add','associations','discounts','storages','inventory','repasses','performance','settings','users'].includes(key);
         const active = key===activeAdminTab;
         tab.className = `admin-tab inline-flex items-center justify-center gap-2 min-h-11 px-3 sm:px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer ${active?'bg-orange-600 text-white shadow-sm':'text-[#0b2545] bg-stone-50 hover:bg-orange-50 hover:text-orange-700 border border-stone-200 hover:border-orange-200'} ${key==='add'||!allowed?'hidden':''}`;
         panel.classList.toggle('hidden', !active || !allowed);
@@ -798,6 +854,7 @@
         // nem devolver o usuário ao cardápio público.
         const auxiliaryTasks = [
           ['produtos', () => loadProductsFromCloud()],
+          ['descontos', () => loadPdvDiscountTypes()],
           ['parâmetros do PDV', () => loadPdvSettings()],
           ['vendas do dia', () => loadTodaySales()]
         ];
@@ -927,11 +984,12 @@
       activeAdminTab = 'add';
       renderViews();
     });
-    ['associations','pdv','storages','inventory','repasses','performance','settings','users'].forEach(key => {
+    ['associations','discounts','pdv','storages','inventory','repasses','performance','settings','users'].forEach(key => {
       document.getElementById(`tab-${key}`).addEventListener('click', async () => {
         activeAdminTab=key; renderViews();
         try {
           if(key==='associations') await loadProductAssociations();
+          if(key==='discounts') await loadDiscountAdmin();
           if(key==='pdv') await loadTodaySales();
           if(key==='storages') await loadStorageLocations();
           if(key==='inventory') await loadInventory();
@@ -1061,8 +1119,12 @@
 
 
     document.getElementById('pdv-payment').addEventListener('change', updatePdvPreview);
+    document.getElementById('pdv-discount-type').addEventListener('change',updatePdvPreview);
+    document.getElementById('pdv-discount-amount').addEventListener('input',updatePdvPreview);
+    document.getElementById('discount-type-form').addEventListener('submit',async e=>{try{await createDiscountType(e);}catch(err){console.error(err);showToast(err.message||'Falha ao cadastrar desconto.','error');}});
+    document.getElementById('discount-types-list').addEventListener('change',async e=>{try{await handleDiscountAdminChange(e);}catch(err){console.error(err);showToast(err.message||'Falha ao atualizar desconto.','error');}});
     document.getElementById('pdv-menu-search').addEventListener('input', renderPdvProductMenu);
-    document.getElementById('pdv-location')?.addEventListener('change', async e => { currentLocationId=e.target.value; pdvCart=[]; pendingSaleTransactionId=null; renderPdvCart(); try { await loadProductsFromCloud(); await loadTodaySales(); if(activeAdminTab==='inventory') await loadInventory(); } catch(err){ showToast('Não foi possível trocar o ponto de venda.','error'); } });
+    document.getElementById('pdv-location')?.addEventListener('change', async e => { currentLocationId=e.target.value; pdvCart=[]; pendingSaleTransactionId=null; renderPdvCart(); try { await loadProductsFromCloud(); await loadPdvDiscountTypes(); await loadTodaySales(); if(activeAdminTab==='inventory') await loadInventory(); } catch(err){ showToast('Não foi possível trocar o ponto de venda.','error'); } });
     document.getElementById('pdv-menu-categories').addEventListener('click',e=>{
       const btn=e.target.closest('[data-pdv-category]');if(!btn)return;
       pdvMenuCategory=btn.dataset.pdvCategory;renderPdvProductMenu();
@@ -1094,11 +1156,24 @@
       const payment=document.getElementById('pdv-payment').value;
       const type=payment==='courtesy'?'courtesy':'sale';
       const paymentMethod=type==='courtesy'?null:payment;
+      const discountTypeId=type==='sale'&&pdvDiscountTypes.length?document.getElementById('pdv-discount-type').value||null:null;
+      const discountTotal=discountTypeId?Math.round(Number(document.getElementById('pdv-discount-amount').value||0)*100)/100:0;
+      const baseTotal=pdvCart.reduce((sum,item)=>sum+Math.round(Number(item.unitPrice||0)*(1-(type==='courtesy'?Number(pdvSettings.courtesy_discount_percent||0):0)/100)*100)/100*item.quantity,0);
+      if(discountTotal<0||discountTotal>baseTotal){showToast('O desconto deve ser maior que zero e não pode superar o subtotal.','error');return;}
+      if(discountTotal>0&&!discountTypeId){showToast('Selecione um tipo de desconto.','error');return;}
+      if(discountTypeId&&discountTotal<=0){showToast('Digite o valor do desconto.','error');return;}
+
       // A chave só muda quando o carrinho muda ou uma venda é confirmada.
       // Assim, uma repetição após timeout não cria uma segunda transação.
       pendingSaleTransactionId ||= crypto.randomUUID();
       const transactionId=pendingSaleTransactionId;
-      const payload=pdvCart.map(item=>({transaction_id:transactionId,seller_id:currentUser.id,product_id:item.product_id,location_id:currentLocationId,sale_type:type,quantity:item.quantity,payment_method:paymentMethod}));
+      let remainingDiscount=discountTotal;
+      const payload=pdvCart.map((item,index)=>{
+        const lineSubtotal=Math.round(Number(item.unitPrice||0)*(type==='courtesy'?1-Number(pdvSettings.courtesy_discount_percent||0)/100:1)*100)/100*item.quantity;
+        const allocated=index===pdvCart.length-1?remainingDiscount:Math.min(remainingDiscount,Math.round(discountTotal*(lineSubtotal/(baseTotal||1))*100)/100);
+        remainingDiscount=Math.round((remainingDiscount-allocated)*100)/100;
+        return {transaction_id:transactionId,seller_id:currentUser.id,product_id:item.product_id,location_id:currentLocationId,sale_type:type,quantity:item.quantity,payment_method:paymentMethod,discount_type_id:discountTypeId,discount_amount:allocated};
+      });
       const button=document.getElementById('pdv-submit');
       button.disabled=true;
       try {
@@ -1106,13 +1181,13 @@
         if(error) {
           // Se o servidor gravou e a resposta se perdeu, confirma a transação pela mesma chave.
           const {data:existing,error:verifyError}=await supabaseClient.from('pdv_sales')
-            .select('product_id,quantity,sale_type,payment_method')
+            .select('product_id,quantity,sale_type,payment_method,discount_type_id,discount_amount')
             .eq('transaction_id',transactionId).eq('seller_id',currentUser.id);
           const expected=[...payload].sort((a,b)=>a.product_id.localeCompare(b.product_id));
           const actual=[...(existing||[])].sort((a,b)=>a.product_id.localeCompare(b.product_id));
           const alreadyCommitted=!verifyError&&actual.length===expected.length&&expected.every((row,i)=>
             actual[i].product_id===row.product_id&&Number(actual[i].quantity)===Number(row.quantity)&&
-            actual[i].sale_type===row.sale_type&&actual[i].payment_method===row.payment_method
+            actual[i].sale_type===row.sale_type&&actual[i].payment_method===row.payment_method&&actual[i].discount_type_id===row.discount_type_id&&Number(actual[i].discount_amount)===Number(row.discount_amount)
           );
           if(!alreadyCommitted) {
             console.error('Erro ao finalizar carrinho:',error);
@@ -1123,6 +1198,7 @@
         }
         pendingSaleTransactionId=null;
         pdvCart=[];
+        document.getElementById('pdv-discount-amount').value='';
         renderPdvCart();
         await loadProductsFromCloud();
         await loadTodaySales();
