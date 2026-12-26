@@ -429,6 +429,11 @@
         <label class="text-sm font-semibold">Tipo<select id="perf-type" class="mt-1 w-full rounded-xl border border-stone-200 p-3"><option value="all">Vendas e cortesias</option><option value="sale">Somente vendas</option><option value="courtesy">Somente cortesias</option></select></label>
         <button id="perf-run" class="px-4 py-2.5 rounded-xl bg-orange-600 text-white font-semibold">Analisar sabores</button>
         <div id="perf-results" class="overflow-x-auto"></div>
+        <div class="border-t border-stone-100 pt-4 space-y-3">
+          <div><h3 class="font-bold text-[#0b2545]">Itens vendidos com desconto</h3><p class="text-sm text-stone-500">Consulta quais sabores receberam cada tipo de desconto por item e quantas unidades foram beneficiadas. Descontos aplicados no total da compra ficam no cabeçalho e não entram nesta lista.</p></div>
+          <button id="discount-report-run" class="px-4 py-2.5 rounded-xl border border-emerald-300 text-emerald-900 font-semibold">Consultar itens com desconto</button>
+          <div id="discount-report-results" class="overflow-x-auto"></div>
+        </div>
       </div>
 
       <!-- FINANCIAL SETTINGS -->
