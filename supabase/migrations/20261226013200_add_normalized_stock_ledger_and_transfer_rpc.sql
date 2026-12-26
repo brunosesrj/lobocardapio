@@ -94,14 +94,21 @@ begin
            (v_estoque_destino, p_produto_id, 0)
     on conflict (estoque_id, produto_id) do nothing;
 
+  -- Bloqueia ambos os saldos em ordem estável para evitar deadlock
+  -- quando duas transferências concorrentes ocorrem em sentidos opostos.
+  perform 1
+    from public.estoque_saldos
+   where produto_id = p_produto_id
+     and estoque_id in (v_estoque_origem, v_estoque_destino)
+   order by estoque_id
+   for update;
+
   select quantidade into v_saldo_origem
     from public.estoque_saldos
-   where estoque_id = v_estoque_origem and produto_id = p_produto_id
-   for update;
+   where estoque_id = v_estoque_origem and produto_id = p_produto_id;
   select quantidade into v_saldo_destino
     from public.estoque_saldos
-   where estoque_id = v_estoque_destino and produto_id = p_produto_id
-   for update;
+   where estoque_id = v_estoque_destino and produto_id = p_produto_id;
   if v_saldo_origem < p_quantidade then
     raise exception 'Saldo insuficiente no estoque de origem.';
   end if;
