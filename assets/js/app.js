@@ -367,7 +367,7 @@
           '<label class="text-xs font-semibold">Preço (R$)<input data-assoc-price="'+p.id+'" type="number" min="0" step="0.01" value="'+(a?Number(a.preco_venda).toFixed(2):'7.00')+'" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm" '+(!linked?'disabled':'')+'></label>'+
           '<label class="text-xs font-semibold">Saldo inicial<input data-assoc-stock="'+p.id+'" type="number" min="0" step="1" value="0" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm" '+(linked?'disabled':'')+'></label>'+
           '<label class="text-xs font-semibold">Mínimo<input data-assoc-min="'+p.id+'" type="number" min="0" step="1" value="'+(a?Number(a.estoque_minimo||0):'0')+'" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm" '+(!linked?'disabled':'')+'></label>'+
-          '<div class="md:col-span-4 flex justify-end"><button type="button" data-assoc-action="'+(linked?'deactivate':'activate')+'" data-product-id="'+p.id+'" class="rounded-xl px-4 py-2 text-xs font-bold '+(linked?'bg-stone-100 text-stone-700':'bg-orange-600 text-white')+'">'+(linked?'Desassociar deste PDV':'Associar ao PDV')+'</button></div></article>';
+          '<div class="md:col-span-4 flex flex-wrap justify-end gap-2">'+(linked?'<button type="button" data-assoc-action="save" data-product-id="'+p.id+'" class="rounded-xl bg-orange-600 text-white px-4 py-2 text-xs font-bold">Salvar preço e mínimo</button>':'')+'<button type="button" data-assoc-action="'+(linked?'deactivate':'activate')+'" data-product-id="'+p.id+'" class="rounded-xl px-4 py-2 text-xs font-bold '+(linked?'bg-stone-100 text-stone-700':'bg-orange-600 text-white')+'">'+(linked?'Desassociar deste PDV':'Associar ao PDV')+'</button></div></article>';
       }).join('')||'<p class="text-sm text-stone-500">Nenhum produto encontrado.</p>';
     }
 
@@ -389,7 +389,7 @@
         const payload={pdv_id:pdv.id,produto_id:productId,preco_venda:price,estoque_minimo:minimum,ativo:true,updated_at:new Date().toISOString()};
         const {error}=await supabaseClient.from('pdv_produtos').upsert(payload,{onConflict:'pdv_id,produto_id'});
         if(error) throw error;
-        if(!existing) {
+        {
           const {data:stock,error:stockError}=await supabaseClient.from('pdv_product_inventory').select('quantity').eq('product_id',productId).eq('location_id',locationId).maybeSingle();
           if(stockError) throw stockError;
           if(!stock) {
