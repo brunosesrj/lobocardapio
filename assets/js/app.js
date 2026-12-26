@@ -354,13 +354,13 @@
     async function createStorageLocation(event) {
       event.preventDefault();
       if(currentPdvUser?.role!=='admin') throw new Error('Somente o administrador pode cadastrar estoques.');
-      const nome=document.getElementById('storage-name').value.trim(), codigo=document.getElementById('storage-code').value.trim().toLowerCase().replace(/\\s+/g,'-');
+      const nome=document.getElementById('storage-name').value.trim(), codigo=document.getElementById('storage-code').value.trim().toLowerCase().replace(/\s+/g,'-');
       const pdvSlug=document.getElementById('storage-pdv').value, isDefault=document.getElementById('storage-default').checked;
       if(!nome||!codigo) throw new Error('Informe nome e código do estoque.');
       const {data:pdv,error:pdvError}=await supabaseClient.from('pdvs').select('id').eq('slug',pdvSlug).single(); if(pdvError) throw pdvError;
       const {data:stock,error:stockError}=await supabaseClient.from('estoques').insert({nome,codigo,ativo:true}).select('id').single(); if(stockError) throw stockError;
       if(isDefault){const {error:clearError}=await supabaseClient.from('pdv_estoques').update({estoque_padrao:false}).eq('pdv_id',pdv.id);if(clearError)throw clearError;}
-      const {error:linkError}=await supabaseClient.from('pdv_estoques').insert({pdv_id:pdv.id,estoque_id:stock.id,estoque_padrao:isDefault});
+      const {error:linkError}=await supabaseClient.from('pdv_estoques').upsert({pdv_id:pdv.id,estoque_id:stock.id,estoque_padrao:isDefault},{onConflict:'pdv_id,estoque_id'});
       if(linkError) throw linkError;
       event.target.reset(); await loadStorageLocations(); showToast('Local de estoque cadastrado e vinculado.');
     }
