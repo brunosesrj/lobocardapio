@@ -335,6 +335,44 @@
       await loadProductsFromCloud(); await loadInventory(); showToast('Estoque atualizado.');
     }
 
+    // Cadastro de locais físicos. Não movimenta nem reescreve saldos legados.
+    async function loadStorageLocations() {
+      const [{data:stocks,error:stockError},{data:links,error:linkError},{data:pdvs,error:pdvError}] = await Promise.all([
+        supabaseClient.from('estoques').select('id,nome,codigo,ativo,created_at').order('nome'),
+        supabaseClient.from('pdv_estoques').select('pdv_id,estoque_id,estoque_padrao'),
+        supabaseClient.from('pdvs').select('id,nome,slug').eq('ativo',true).order('nome')
+      ]);
+      if(stockError) throw stockError; if(linkError) throw linkError; if(pdvError) throw pdvError;
+      const pdvById=new Map((pdvs||[]).map(p=>[p.id,p]));
+      const linksByStock=new Map(); (links||[]).forEach(link=>{const arr=linksByStock.get(link.estoque_id)||[];arr.push({...link,pdv:pdvById.get(link.pdv_id)});linksByStock.set(link.estoque_id,arr);});
+      const list=document.getElementById('storage-list');
+      list.innerHTML=(stocks||[]).map(stock=>{
+        const linked=linksByStock.get(stock.id)||[];
+        return '<article class="rounded-2xl border '+(stock.ativo?'border-amber-200':'border-stone-200 opacity-70')+' p-4 space-y-3"><div class="flex flex-wrap justify-between gap-2"><div><strong class="text-[#0b2545]">'+escapeHtml(stock.nome)+'</strong><div class="text-xs text-stone-500">Código: '+escapeHtml(stock.codigo)+' · '+(stock.ativo?'Ativo':'Inativo')+'</div></div><button type="button" data-storage-toggle="'+stock.id+'" data-active="'+stock.ativo+'" class="rounded-lg border px-3 py-2 text-xs font-bold">'+(stock.ativo?'Desativar':'Reativar')+'</button></div><div class="flex flex-wrap gap-2">'+(linked.map(link=>'<span class="rounded-full bg-sky-50 text-sky-900 px-3 py-1 text-xs">'+escapeHtml(link.pdv?.nome||'PDV')+(link.estoque_padrao?' · padrão':'')+'</span>').join('')||'<span class="text-xs text-stone-500">Sem ponto de venda vinculado</span>')+'</div><div class="grid grid-cols-1 sm:grid-cols-[1fr_auto_auto] gap-2"><select data-storage-link-pdv="'+stock.id+'" class="rounded-lg border p-2 text-sm">'+(pdvs||[]).map(p=>'<option value="'+p.id+'">'+escapeHtml(p.nome)+'</option>').join('')+'</select><label class="inline-flex items-center gap-2 text-xs"><input type="checkbox" data-storage-link-default="'+stock.id+'" class="accent-orange-600"> Definir como padrão</label><button type="button" data-storage-link="'+stock.id+'" class="rounded-lg bg-[#0b2545] text-white px-3 py-2 text-xs font-bold">Vincular ao PDV</button></div></article>';
+      }).join('')||'<p class="text-sm text-stone-500">Nenhum local cadastrado. Use o formulário acima para começar.</p>';
+    }
+    async function createStorageLocation(event) {
+      event.preventDefault();
+      if(currentPdvUser?.role!=='admin') throw new Error('Somente o administrador pode cadastrar estoques.');
+      const nome=document.getElementById('storage-name').value.trim(), codigo=document.getElementById('storage-code').value.trim().toLowerCase().replace(/\\s+/g,'-');
+      const pdvSlug=document.getElementById('storage-pdv').value, isDefault=document.getElementById('storage-default').checked;
+      if(!nome||!codigo) throw new Error('Informe nome e código do estoque.');
+      const {data:pdv,error:pdvError}=await supabaseClient.from('pdvs').select('id').eq('slug',pdvSlug).single(); if(pdvError) throw pdvError;
+      const {data:stock,error:stockError}=await supabaseClient.from('estoques').insert({nome,codigo,ativo:true}).select('id').single(); if(stockError) throw stockError;
+      if(isDefault){const {error:clearError}=await supabaseClient.from('pdv_estoques').update({estoque_padrao:false}).eq('pdv_id',pdv.id);if(clearError)throw clearError;}
+      const {error:linkError}=await supabaseClient.from('pdv_estoques').insert({pdv_id:pdv.id,estoque_id:stock.id,estoque_padrao:isDefault});
+      if(linkError) throw linkError;
+      event.target.reset(); await loadStorageLocations(); showToast('Local de estoque cadastrado e vinculado.');
+    }
+    async function handleStorageListClick(event) {
+      if(currentPdvUser?.role!=='admin') {showToast('Somente o administrador pode alterar estoques.','error');return;}
+      const toggle=event.target.closest('[data-storage-toggle]'), link=event.target.closest('[data-storage-link]');
+      if(toggle){const active=toggle.dataset.active==='true';const {error}=await supabaseClient.from('estoques').update({ativo:!active}).eq('id',toggle.dataset.storageToggle);if(error)throw error;await loadStorageLocations();showToast(active?'Estoque desativado.':'Estoque reativado.');return;}
+      if(link){const stockId=link.dataset.storageLink,pdvId=document.querySelector('[data-storage-link-pdv="'+stockId+'"]').value,isDefault=document.querySelector('[data-storage-link-default="'+stockId+'"]').checked;
+        if(isDefault){const {error}=await supabaseClient.from('pdv_estoques').update({estoque_padrao:false}).eq('pdv_id',pdvId);if(error)throw error;}
+        const {error}=await supabaseClient.from('pdv_estoques').upsert({pdv_id:pdvId,estoque_id:stockId,estoque_padrao:isDefault},{onConflict:'pdv_id,estoque_id'});if(error)throw error;await loadStorageLocations();showToast('Vínculo do estoque atualizado.');}
+    }
+
     // Associação de catálogo ao PDV: esta relação controla preço, mínimo e presença no menu.
     async function loadProductAssociations() {
       const selector=document.getElementById('association-location');
@@ -597,11 +635,11 @@
         adminDataTools.setAttribute('aria-hidden', String(!isManager));
       }
 
-      const keys = ['products','add','associations','pdv','inventory','repasses','performance','settings','users'];
+      const keys = ['products','add','associations','pdv','storages','inventory','repasses','performance','settings','users'];
       keys.forEach(key => {
         const tab=document.getElementById(`tab-${key}`), panel=document.getElementById(`panel-${key}`);
         if(!tab || !panel) return;
-        const allowed = currentPdvUser?.role === 'admin' || !['products','add','associations','inventory','repasses','performance','settings','users'].includes(key);
+        const allowed = currentPdvUser?.role === 'admin' || !['products','add','associations','storages','inventory','repasses','performance','settings','users'].includes(key);
         const active = key===activeAdminTab;
         tab.className = `admin-tab inline-flex items-center justify-center gap-2 min-h-11 px-3 sm:px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer ${active?'bg-orange-600 text-white shadow-sm':'text-[#0b2545] bg-stone-50 hover:bg-orange-50 hover:text-orange-700 border border-stone-200 hover:border-orange-200'} ${key==='add'||!allowed?'hidden':''}`;
         panel.classList.toggle('hidden', !active || !allowed);
@@ -889,18 +927,22 @@
       activeAdminTab = 'add';
       renderViews();
     });
-    ['associations','pdv','inventory','repasses','performance','settings','users'].forEach(key => {
+    ['associations','pdv','storages','inventory','repasses','performance','settings','users'].forEach(key => {
       document.getElementById(`tab-${key}`).addEventListener('click', async () => {
         activeAdminTab=key; renderViews();
         try {
           if(key==='associations') await loadProductAssociations();
           if(key==='pdv') await loadTodaySales();
+          if(key==='storages') await loadStorageLocations();
           if(key==='inventory') await loadInventory();
           if(key==='settings') await loadPdvSettings();
           if(key==='users' || key==='repasses' || key==='performance') await loadPdvUsers();
         } catch(err){ console.error(err); showToast('Não foi possível carregar os dados do módulo. Verifique a instalação do banco.','error'); }
       });
     });
+
+    document.getElementById('storage-create-form').addEventListener('submit',async e=>{try{await createStorageLocation(e);}catch(err){console.error(err);showToast(err.message||'Não foi possível cadastrar o estoque.','error');}});
+    document.getElementById('storage-list').addEventListener('click',async e=>{try{await handleStorageListClick(e);}catch(err){console.error(err);showToast(err.message||'Não foi possível atualizar o estoque.','error');}});
 
     document.getElementById('association-location').addEventListener('change',async e=>{currentLocationId=e.target.value;try{await loadProductAssociations();await loadProductsFromCloud();}catch(err){showToast(err.message||'Falha ao trocar PDV.','error');}});
     document.getElementById('association-search').addEventListener('input',()=>loadProductAssociations().catch(err=>showToast(err.message,'error')));
