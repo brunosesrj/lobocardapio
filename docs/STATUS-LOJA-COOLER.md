@@ -96,3 +96,14 @@ Atualizado em 26/12/2026. Branch de trabalho: `feature/loja-cooler-multi-pdv`.
 - Verificado no banco: Instagram continua `item` e associado somente ao Cooler; coluna, tabela, view e trigger de aplicação total existem. JavaScript passou parse. Preview Vercel do commit `7028542` ficou `READY`.
 - Pendente: teste autenticado na interface real, fluxo completo de retry/idempotência no navegador e conferência visual dos relatórios. Nenhuma publicação em produção ou merge na `main` foi autorizado.
 
+
+
+## Transferência parcial em lote entre Loja e Cooler — 26/12/2026
+
+- Substituído o botão de transferência individual por uma tela única de transferência em lote.
+- O administrador escolhe origem e destino, visualiza o saldo disponível por sabor e informa a quantidade desejada em cada linha; zero significa não transferir aquele sabor.
+- A confirmação envia todos os sabores em uma única chamada transacional. Se qualquer item estiver sem saldo suficiente ou inválido, a operação inteira é revertida.
+- A RPC `pdv_transfer_stock_batch` atualiza os dois saldos e registra os movimentos de saída/entrada para cada sabor. A direção Cooler → Loja registra devolução; Loja → Cooler registra transferência.
+- A tela permite transferências parciais e não exige esvaziar o estoque de origem. O histórico mantém cada sabor como movimento individual.
+- Migração aplicada no Supabase principal. Código implementado na branch `feature/loja-cooler-multi-pdv`; JavaScript validado sintaticamente. Ainda falta homologação autenticada da tela e do fluxo de transferência no preview.
+- Nenhum merge na `main` ou deploy de produção realizado.
