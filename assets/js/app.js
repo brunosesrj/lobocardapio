@@ -166,16 +166,26 @@
       const { data, error } = await supabaseClient.from('products').select('*').order('created_at', { ascending: false });
       if (error) {
         console.error('Falha ao carregar produtos do Supabase:', error);
-        // Nunca manter produtos de demonstração ou dados antigos em uma frente de caixa sem sincronização.
         appState.products = [];
         renderViews();
         showToast('Não foi possível sincronizar os produtos. Confira a conexão antes de continuar.', 'error');
         return;
       }
+      const { data: pdv, error: pdvError } = await supabaseClient.from('pdvs').select('id').eq('slug', currentLocationId).single();
+      if (pdvError) throw pdvError;
+      const { data: associations, error: associationError } = await supabaseClient.from('pdv_produtos')
+        .select('produto_id,preco_venda,estoque_minimo').eq('pdv_id', pdv.id).eq('ativo', true);
+      if (associationError) throw associationError;
+      const associatedIds = new Set((associations || []).map(row => row.produto_id));
+      const associationByProduct = new Map((associations || []).map(row => [row.produto_id, row]));
       const { data: inventory, error: inventoryError } = await supabaseClient.from('pdv_product_inventory').select('product_id,quantity,minimum').eq('location_id', currentLocationId);
       if (inventoryError) throw inventoryError;
       const byProduct = new Map((inventory || []).map(row => [row.product_id, row]));
-      appState.products = (data || []).map(row => ({...mapCloudProduct(row), stockQuantity:Number(byProduct.get(row.id)?.quantity || 0), stockMinimum:Number(byProduct.get(row.id)?.minimum || 0), stockControlEnabled:true}));
+      appState.products = (data || []).filter(row => associatedIds.has(row.id)).map(row => {
+        const association = associationByProduct.get(row.id), stock = byProduct.get(row.id);
+        return {...mapCloudProduct(row), salePrice:Number(association.preco_venda), stockQuantity:Number(stock?.quantity || 0),
+          stockMinimum:Number(association.estoque_minimo ?? stock?.minimum ?? 0), stockControlEnabled:true};
+      });
       renderViews();
     }
 
@@ -323,6 +333,80 @@
       const {error}=await supabaseClient.from('pdv_product_inventory').upsert({product_id:id,location_id:currentLocationId,quantity:qty,minimum:min,updated_at:new Date().toISOString()},{onConflict:'product_id,location_id'});
       if(error){console.error(error);showToast('Não foi possível atualizar o estoque.','error');return;}
       await loadProductsFromCloud(); await loadInventory(); showToast('Estoque atualizado.');
+    }
+
+    // Associação de catálogo ao PDV: esta relação controla preço, mínimo e presença no menu.
+    async function loadProductAssociations() {
+      const selector=document.getElementById('association-location');
+      if(!selector) return;
+      selector.value=currentLocationId==='loja'?'loja':'cooler';
+      const locationId=selector.value;
+      const [{data:pdv,error:pdvError},{data:products,error:productsError}] = await Promise.all([
+        supabaseClient.from('pdvs').select('id,nome,slug').eq('slug',locationId).single(),
+        supabaseClient.from('products').select('id,name,category,photo_url,available').order('name')
+      ]);
+      if(pdvError) throw pdvError;
+      if(productsError) throw productsError;
+      const {data:associations,error:associationError}=await supabaseClient.from('pdv_produtos')
+        .select('id,produto_id,preco_venda,ativo,estoque_minimo').eq('pdv_id',pdv.id);
+      if(associationError) throw associationError;
+      const {data:inventory,error:inventoryError}=await supabaseClient.from('pdv_product_inventory')
+        .select('product_id,quantity').eq('location_id',locationId);
+      if(inventoryError) throw inventoryError;
+      const byAssociation=new Map((associations||[]).map(a=>[a.produto_id,a]));
+      const byStock=new Map((inventory||[]).map(i=>[i.product_id,i]));
+      const query=(document.getElementById('association-search').value||'').trim().toLowerCase();
+      const rows=(products||[]).filter(p=>!query||p.name.toLowerCase().includes(query)||String(p.category||'').toLowerCase().includes(query));
+      const active=(associations||[]).filter(a=>a.ativo).length;
+      document.getElementById('association-summary').textContent=active+' produto(s) associado(s) ao '+pdv.nome+'. Produtos não associados não aparecem neste cardápio.';
+      document.getElementById('association-products').innerHTML=rows.map(p=>{
+        const a=byAssociation.get(p.id),stock=byStock.get(p.id),linked=!!a?.ativo;
+        return '<article class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_110px_100px_110px] gap-3 items-center rounded-2xl border '+(linked?'border-emerald-200 bg-emerald-50/30':'border-stone-200 bg-white')+' p-3">'+
+          '<div class="flex items-center gap-3 min-w-0">'+(p.photo_url?'<img src="'+escapeHtml(p.photo_url)+'" alt="" class="w-14 h-14 rounded-xl object-cover">':'<div class="w-14 h-14 rounded-xl bg-amber-50 flex items-center justify-center">🍧</div>')+
+          '<div class="min-w-0"><strong class="block text-sm text-[#0b2545]">'+escapeHtml(p.name)+'</strong><span class="text-xs text-stone-500">'+escapeHtml(p.category||'')+' · '+(linked?'Associado':'Não associado')+'</span></div></div>'+
+          '<label class="text-xs font-semibold">Preço (R$)<input data-assoc-price="'+p.id+'" type="number" min="0" step="0.01" value="'+(a?Number(a.preco_venda).toFixed(2):'7.00')+'" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm" '+(!linked?'disabled':'')+'></label>'+
+          '<label class="text-xs font-semibold">Saldo inicial<input data-assoc-stock="'+p.id+'" type="number" min="0" step="1" value="0" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm" '+(linked?'disabled':'')+'></label>'+
+          '<label class="text-xs font-semibold">Mínimo<input data-assoc-min="'+p.id+'" type="number" min="0" step="1" value="'+(a?Number(a.estoque_minimo||0):'0')+'" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm" '+(!linked?'disabled':'')+'></label>'+
+          '<div class="md:col-span-4 flex justify-end"><button type="button" data-assoc-action="'+(linked?'deactivate':'activate')+'" data-product-id="'+p.id+'" class="rounded-xl px-4 py-2 text-xs font-bold '+(linked?'bg-stone-100 text-stone-700':'bg-orange-600 text-white')+'">'+(linked?'Desassociar deste PDV':'Associar ao PDV')+'</button></div></article>';
+      }).join('')||'<p class="text-sm text-stone-500">Nenhum produto encontrado.</p>';
+    }
+
+    async function saveProductAssociation(productId, action) {
+      const locationId=document.getElementById('association-location').value;
+      const {data:pdv,error:pdvError}=await supabaseClient.from('pdvs').select('id').eq('slug',locationId).single();
+      if(pdvError) throw pdvError;
+      const {data:existing,error:findError}=await supabaseClient.from('pdv_produtos').select('id,ativo').eq('pdv_id',pdv.id).eq('produto_id',productId).maybeSingle();
+      if(findError) throw findError;
+      if(action==='deactivate') {
+        if(!existing) return;
+        const {error}=await supabaseClient.from('pdv_produtos').update({ativo:false,updated_at:new Date().toISOString()}).eq('id',existing.id);
+        if(error) throw error;
+      } else {
+        const price=Number(document.querySelector('[data-assoc-price="'+productId+'"]').value);
+        const minimum=Number(document.querySelector('[data-assoc-min="'+productId+'"]').value);
+        const initial=Number(document.querySelector('[data-assoc-stock="'+productId+'"]').value);
+        if(!Number.isFinite(price)||price<0||!Number.isInteger(minimum)||minimum<0||!Number.isInteger(initial)||initial<0) throw new Error('Informe preço e quantidades válidos.');
+        const payload={pdv_id:pdv.id,produto_id:productId,preco_venda:price,estoque_minimo:minimum,ativo:true,updated_at:new Date().toISOString()};
+        const {error}=await supabaseClient.from('pdv_produtos').upsert(payload,{onConflict:'pdv_id,produto_id'});
+        if(error) throw error;
+        if(!existing) {
+          const {data:stock,error:stockError}=await supabaseClient.from('pdv_product_inventory').select('quantity').eq('product_id',productId).eq('location_id',locationId).maybeSingle();
+          if(stockError) throw stockError;
+          if(!stock) {
+            const {error:insertError}=await supabaseClient.from('pdv_product_inventory').insert({product_id:productId,location_id:locationId,quantity:initial,minimum:minimum});
+            if(insertError) throw insertError;
+            const {error:movementError}=await supabaseClient.from('pdv_inventory_movements').insert({product_id:productId,location_id:locationId,movement_type:'initial',quantity_delta:initial,quantity_before:0,quantity_after:initial,created_by:currentUser?.id||null,notes:'Saldo inicial na associação do produto ao PDV'});
+            if(movementError) throw movementError;
+          } else if(initial!==0) {
+            throw new Error('Este produto já possui saldo neste PDV. Use o módulo Estoque para ajustar sem sobrescrever o histórico.');
+          }
+        }
+        const {error:minimumError}=await supabaseClient.from('pdv_product_inventory').update({minimum,updated_at:new Date().toISOString()}).eq('product_id',productId).eq('location_id',locationId);
+        if(minimumError) throw minimumError;
+      }
+      await loadProductAssociations();
+      await loadProductsFromCloud();
+      showToast(action==='activate'?'Produto associado ao PDV.':'Produto desassociado; histórico preservado.');
     }
 
     let pdvMenuCategory = 'Todos';
@@ -511,11 +595,11 @@
         adminDataTools.setAttribute('aria-hidden', String(!isManager));
       }
 
-      const keys = ['products','add','pdv','inventory','repasses','performance','settings','users'];
+      const keys = ['products','add','associations','pdv','inventory','repasses','performance','settings','users'];
       keys.forEach(key => {
         const tab=document.getElementById(`tab-${key}`), panel=document.getElementById(`panel-${key}`);
         if(!tab || !panel) return;
-        const allowed = currentPdvUser?.role === 'admin' || !['products','add','inventory','repasses','performance','settings','users'].includes(key);
+        const allowed = currentPdvUser?.role === 'admin' || !['products','add','associations','inventory','repasses','performance','settings','users'].includes(key);
         const active = key===activeAdminTab;
         tab.className = `admin-tab inline-flex items-center justify-center gap-2 min-h-11 px-3 sm:px-4 py-2 rounded-xl text-sm font-semibold transition cursor-pointer ${active?'bg-orange-600 text-white shadow-sm':'text-[#0b2545] bg-stone-50 hover:bg-orange-50 hover:text-orange-700 border border-stone-200 hover:border-orange-200'} ${key==='add'||!allowed?'hidden':''}`;
         panel.classList.toggle('hidden', !active || !allowed);
@@ -542,11 +626,6 @@
       document.getElementById('product-photo-file').value = '';
       document.getElementById('product-available').checked = true;
       document.getElementById('product-contains-alcohol').checked = false;
-      document.getElementById('product-stock-location').value = currentLocationId || 'cooler';
-      document.getElementById('product-stock-location').disabled = false;
-      document.getElementById('product-stock-initial').value = '0';
-      document.getElementById('product-stock-minimum').value = '0';
-      document.getElementById('product-stock-initial').disabled = false;
       pendingPhotoDataUrl = '';
       updatePhotoPreview('');
       document.getElementById('form-heading').textContent = 'Cadastrar Novo Produto';
@@ -576,11 +655,6 @@
       document.getElementById('product-description').value = prod.description;
       document.getElementById('product-available').checked = prod.available;
       document.getElementById('product-contains-alcohol').checked = !!prod.containsAlcohol;
-      document.getElementById('product-stock-location').value = currentLocationId || 'cooler';
-      document.getElementById('product-stock-location').disabled = true;
-      document.getElementById('product-stock-initial').value = String(prod.stockQuantity || 0);
-      document.getElementById('product-stock-initial').disabled = true;
-      document.getElementById('product-stock-minimum').value = String(prod.stockMinimum || 0);
       pendingPhotoDataUrl = prod.photo;
       document.getElementById('product-photo-url').value = prod.photo.startsWith('http') ? prod.photo : '';
       updatePhotoPreview(prod.photo);
@@ -813,16 +887,27 @@
       activeAdminTab = 'add';
       renderViews();
     });
-    ['pdv','inventory','repasses','performance','settings','users'].forEach(key => {
+    ['associations','pdv','inventory','repasses','performance','settings','users'].forEach(key => {
       document.getElementById(`tab-${key}`).addEventListener('click', async () => {
         activeAdminTab=key; renderViews();
         try {
+          if(key==='associations') await loadProductAssociations();
           if(key==='pdv') await loadTodaySales();
           if(key==='inventory') await loadInventory();
           if(key==='settings') await loadPdvSettings();
           if(key==='users' || key==='repasses' || key==='performance') await loadPdvUsers();
         } catch(err){ console.error(err); showToast('Não foi possível carregar os dados do módulo. Verifique a instalação do banco.','error'); }
       });
+    });
+
+    document.getElementById('association-location').addEventListener('change',async e=>{currentLocationId=e.target.value;try{await loadProductAssociations();await loadProductsFromCloud();}catch(err){showToast(err.message||'Falha ao trocar PDV.','error');}});
+    document.getElementById('association-search').addEventListener('input',()=>loadProductAssociations().catch(err=>showToast(err.message,'error')));
+    document.getElementById('association-products').addEventListener('click',async e=>{
+      const button=e.target.closest('[data-assoc-action]');if(!button)return;
+      button.disabled=true;
+      try{await saveProductAssociation(button.dataset.productId,button.dataset.assocAction);}
+      catch(err){console.error(err);showToast(err.message||'Não foi possível salvar a associação.','error');}
+      finally{button.disabled=false;}
     });
 
     document.getElementById('btn-quick-add').addEventListener('click', () => {
@@ -869,13 +954,7 @@
       const description = document.getElementById('product-description').value.trim();
       const available = document.getElementById('product-available').checked;
       const contains_alcohol = document.getElementById('product-contains-alcohol').checked;
-      const stockLocation = document.getElementById('product-stock-location').value;
-      const initialStock = Number(document.getElementById('product-stock-initial').value);
-      const minimumStock = Number(document.getElementById('product-stock-minimum').value);
-      if (!Number.isInteger(initialStock) || initialStock < 0 || !Number.isInteger(minimumStock) || minimumStock < 0) {
-        showToast('Saldo inicial e estoque mínimo devem ser números inteiros iguais ou maiores que zero.', 'error'); return;
-      }
-      const photo = pendingPhotoDataUrl || document.getElementById('product-photo-url').value.trim();
+            const photo = pendingPhotoDataUrl || document.getElementById('product-photo-url').value.trim();
       if (!photo) { showToast('Adicione uma foto do produto ou cole o link da imagem.', 'error'); return; }
       try {
         const photoUrl = await uploadPhoto(photo);
@@ -883,25 +962,9 @@
         if (id) {
           const { error } = await supabaseClient.from('products').update(payload).eq('id', id);
           if (error) throw error;
-          const { error: stockError } = await supabaseClient.from('pdv_product_inventory')
-            .upsert({ product_id: id, location_id: stockLocation, quantity: Number(appState.products.find(p => p.id === id)?.stockQuantity || 0), minimum: minimumStock, updated_at: new Date().toISOString() }, { onConflict: 'product_id,location_id' });
-          if (stockError) throw stockError;
         } else {
           const { data: created, error } = await supabaseClient.from('products').insert(payload).select('id').single();
           if (error) throw error;
-          const inventoryRows = ['loja', 'cooler'].map(location_id => ({
-            product_id: created.id, location_id,
-            quantity: location_id === stockLocation ? initialStock : 0,
-            minimum: location_id === stockLocation ? minimumStock : 0
-          }));
-          const { error: stockError } = await supabaseClient.from('pdv_product_inventory').insert(inventoryRows);
-          if (stockError) throw stockError;
-          const { error: movementError } = await supabaseClient.from('pdv_inventory_movements').insert({
-            product_id: created.id, location_id: stockLocation, movement_type: 'initial',
-            quantity_delta: initialStock, quantity_before: 0, quantity_after: initialStock,
-            created_by: currentUser?.id || null, notes: 'Saldo inicial informado no cadastro do produto'
-          });
-          if (movementError) throw movementError;
         }
         showToast(id ? 'Produto atualizado!' : 'Novo produto adicionado ao cardápio!');
         resetProductForm(); activeAdminTab = 'products'; await loadProductsFromCloud(); renderViews();
