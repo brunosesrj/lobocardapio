@@ -107,3 +107,14 @@ Atualizado em 26/12/2026. Branch de trabalho: `feature/loja-cooler-multi-pdv`.
 - A tela permite transferências parciais e não exige esvaziar o estoque de origem. O histórico mantém cada sabor como movimento individual.
 - Migração aplicada no Supabase principal. Código implementado na branch `feature/loja-cooler-multi-pdv`; JavaScript validado sintaticamente. Ainda falta homologação autenticada da tela e do fluxo de transferência no preview.
 - Nenhum merge na `main` ou deploy de produção realizado.
+
+
+## Gestão de estoque por subtelas e entrada por produção — 26/12/2026
+
+- O módulo Estoque foi reorganizado em subtelas: Visão geral, Entrada por produção, Transferências, Ajuste de saldo e Histórico.
+- Entrada por produção: seleciona sabor, quantidade produzida e observação opcional; a RPC soma ao saldo do estoque selecionado e registra movimento próprio `production`, com saldo anterior/posterior, responsável e data.
+- Transferências agora ficam em subtela dedicada, com origem/destino e quantidades parciais por sabor; confirmação em lote atômico.
+- Ajuste de saldo exige motivo e registra a diferença como movimento `adjustment`; o mínimo pode ser atualizado junto. A edição direta de quantidade foi removida do caminho normal e a função de gravação usa RPC auditada.
+- Migrações aplicadas ao Supabase principal: `production_entries_and_inventory_adjustments` e correção de schema de autenticação das RPCs. O movimento `production` foi adicionado à constraint.
+- HTML sem IDs duplicados; JavaScript passou verificação sintática. Ainda falta homologação autenticada das operações e do histórico no preview.
+- Sem merge na `main` ou publicação em produção.
