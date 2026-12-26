@@ -383,7 +383,7 @@
         .eq('location_id',currentLocationId);
       if(error) throw error;
       pdvDiscountTypes=(data||[]).map(x=>x.pdv_discount_types).filter(x=>x&&x.ativo);
-      selector.innerHTML=pdvDiscountTypes.map(x=>'<option value="'+x.id+'">'+escapeHtml(x.nome)+'</option>').join('');
+      selector.innerHTML='<option value="">Sem desconto</option>'+pdvDiscountTypes.map(x=>'<option value="'+x.id+'">'+escapeHtml(x.nome)+'</option>').join('');
       const visible=pdvDiscountTypes.length>0;
       wrap.classList.toggle('hidden',!visible);
       if(!visible){document.getElementById('pdv-discount-amount').value='';}
@@ -547,7 +547,8 @@
       preview.textContent=type==='courtesy'?'Cortesia · desconto de '+Number(pdvSettings.courtesy_discount_percent||0)+'% aplicado · '+money(unit)+' por unidade · '+totalQty+' unidade(s) · sem pagamento agora':(validDiscount?'Desconto '+(pdvDiscountTypes.find(x=>x.id===document.getElementById('pdv-discount-type').value)?.nome||'')+' de '+money(customAmount)+' aplicado · ':'')+'Venda normal · '+money(unit)+' por unidade · '+totalQty+' unidade(s)';
       document.getElementById('pdv-payment-help').textContent=type==='courtesy'?'Cortesia selecionada: o desconto é automático, o lançamento será registrado como cortesia e o valor ficará para repasse posterior.':'Escolha como o cliente vai pagar. Cada carrinho aceita uma única forma de pagamento.';
       document.getElementById('pdv-cart-total').textContent='Subtotal: '+money(subtotal)+(validDiscount?' · Desconto: -'+money(customAmount):'')+' · Total: '+money(total);
-      const valid=!!pdvCart.length&&(!hasCustomDiscount||customAmount===0||validDiscount);
+      const selectedDiscount=hasCustomDiscount&&!!document.getElementById('pdv-discount-type').value;
+      const valid=!!pdvCart.length&&(!hasCustomDiscount||customAmount===0||(selectedDiscount&&validDiscount));
       document.getElementById('pdv-submit').disabled=!valid;
       document.getElementById('pdv-submit').classList.toggle('opacity-50',!valid);
     }
