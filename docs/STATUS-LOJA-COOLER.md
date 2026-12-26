@@ -59,3 +59,15 @@ Atualizado em 26/12/2026. Branch de trabalho: `feature/loja-cooler-multi-pdv`.
 - O compare entre `main` e `feature/loja-cooler-multi-pdv` confirmou a branch à frente e sem commits pendentes de integração (27 commits à frente, 0 atrás na última consulta).
 - A verificação Vercel do commit de código consultado retornou sucesso; isso não substitui homologação funcional.
 - Nenhuma publicação em produção ou merge na `main` foi autorizado ou realizado nesta etapa.
+
+
+## Cadastro de estoques físicos — 26/12/2026
+
+- Adicionada a aba administrativa **Cadastro de estoques**.
+- Permite cadastrar local físico com nome e código, vinculá-lo à Loja ou ao Cooler, marcar o vínculo como padrão e ativar/desativar o local.
+- A tela lista os locais existentes e seus vínculos com os PDVs.
+- A tabela `estoques` e a relação `pdv_estoques` já existiam e continham os locais-base “Estoque principal” (Loja) e “Estoque Cooler” (Cooler); foram reutilizadas, sem duplicar esses registros.
+- RLS ajustada: leitura para usuários autenticados; escrita somente para administrador via `private.pdv_is_admin()`.
+- **Limitação intencional nesta etapa:** a tela cadastra locais e vínculos, mas não distribui quantidades entre vários freezers. O saldo operacional continua no modelo legado por PDV (`pdv_product_inventory`) até a migração transacional e conciliação. Não houve alteração dos saldos existentes.
+- JavaScript passou por verificação sintática. Preview Vercel da branch chegou a READY. Ainda falta teste funcional autenticado das ações de cadastro/vínculo/desativação e teste de regressão do PDV.
+- Nenhum merge na `main` ou publicação em produção foi realizado.
