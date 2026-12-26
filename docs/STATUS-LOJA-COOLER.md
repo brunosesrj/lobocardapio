@@ -10,37 +10,52 @@ Atualizado em 26/12/2026. Branch de trabalho: `feature/loja-cooler-multi-pdv`.
 - Preservar o cardápio atual do Cooler e seu endereço/QR Code.
 - Não remover tabelas legadas enquanto o backfill e os testes de equivalência não estiverem concluídos.
 
-## O que está presente
+## Arquitetura de cadastro e associação
+
+- Cadastro geral em `products`: nome, categoria, descrição, foto, disponibilidade e indicação de álcool.
+- Associação por PDV em `pdv_produtos`: relação `pdv_id + produto_id`, preço de venda, mínimo de estoque e indicador ativo.
+- Um produto novo não é associado automaticamente a Loja nem Cooler.
+- A tela administrativa “Associação de produtos” permite selecionar Loja/Cooler, associar/desassociar produtos e configurar preço e mínimo por ponto.
+- Desassociar é soft-disable (`ativo=false`); a linha e o histórico permanecem.
+- Saldo inicial só é lançado ao criar a associação sem saldo prévio. Se já existir saldo, a tela impede sobrescrever; ajustes posteriores devem ser feitos pelo módulo Estoque.
+- O cadastro geral não contém mais campos de PDV, saldo inicial ou mínimo.
+
+## Cardápios públicos
 
 - `index.html` continua sendo o cardápio público do Cooler.
-- `loja.html` é o novo cardápio público da Loja.
+- `loja.html` é o cardápio público exclusivo da Loja.
 - `assets/js/public/main.js` identifica o ponto pelo caminho e consulta `v_public_menu_products` filtrando `location_id`.
-- O cardápio ordena disponíveis antes dos esgotados e usa o ranking semanal de vendas.
-- O cadastro administrativo agora inclui ponto de venda, saldo inicial e estoque mínimo/reposição.
-- Ao cadastrar produto, o saldo inicial é lançado no ponto selecionado e o outro ponto recebe saldo zero; a movimentação inicial é registrada no histórico.
-- Em edição, o saldo inicial fica bloqueado para evitar que a edição do cadastro altere o saldo existente.
+- A view pública agora exige associação ativa em `pdv_produtos`; cada cardápio só recebe produtos associados ao seu PDV.
+- O cardápio mantém o comportamento de esgotado e aviso 18+; não exibe preços.
 
-## Situação encontrada no banco
+## Vendas e estoque — estado da transição
 
-O projeto Supabase `sacole-lobisomem-bambui` tem 14 produtos e duas localizações legadas (`loja` e `cooler`). Na consulta de 26/12/2026:
-- Cooler: 14 produtos, 10 com saldo positivo e 4 sem saldo.
-- Loja: 14 produtos, todos com saldo zero. O cardápio da Loja, portanto, deverá mostrar os itens como esgotados até a entrada de estoque.
+- O PDV administrativo carrega apenas produtos associados e ativos no ponto selecionado.
+- O preço exibido no carrinho vem da associação produto/PDV.
+- A função `private.pdv_prepare_sale` valida associação ativa e usa `pdv_produtos.preco_venda` para calcular a venda/cortesia. O desconto de cortesia e a comissão continuam usando as configurações financeiras atuais.
+- O saldo operacional e o histórico de movimentos ainda estão em `pdv_product_inventory` e `pdv_inventory_movements`. Não foram apagados nem migrados nesta etapa.
+- O módulo Estoque ainda usa essas tabelas legadas. A estrutura normalizada `estoques`, `pdv_estoques`, `vendas`, `venda_itens` e `movimentacoes_estoque` ainda precisa de integração completa antes de ser declarada fonte operacional única.
 
-A estrutura normalizada já existe (`pdvs`, `estoques`, `pdv_estoques`, `pdv_produtos`, `vendas`, `venda_itens`, `movimentacoes_estoque` e `documentos_movimentacao`). Porém, as tabelas normalizadas de vendas e movimentações ainda estão vazias. O controlador administrativo e as RPCs operacionais ainda usam as tabelas legadas `pdv_product_inventory`, `pdv_sales` e `pdv_inventory_movements`.
+## Banco e segurança
+
+- Consulta atual: 14 produtos cadastrados; 14 associações ativas para Cooler e 14 para Loja.
+- A view `v_public_menu_products` retornou 14 produtos para cada ponto.
+- Os preços existentes nas associações foram preservados (R$ 7,00 na consulta anterior à alteração).
+- Policies de escrita em `pdv_produtos` e `pdvs` foram restringidas ao administrador; leitura autenticada foi mantida.
+- As tabelas legadas permanecem para preservar saldos, movimentos e vendas já registrados.
 
 ## Pendências obrigatórias antes de concluir
 
-1. Mapear os relacionamentos e regras de negócio das tabelas legadas e normalizadas.
-2. Fazer backfill auditável do histórico, agrupando linhas por `transaction_id`, sem duplicar vendas, com conciliação de totais, cortesias, comissões e estoques.
-3. Migrar vendas, baixas de estoque, transferências, devolução parcial e devolução total para operações transacionais no modelo normalizado.
+1. Executar testes funcionais autenticados da tela de associação (criar, editar preço/mínimo, desassociar e reativar) com perfis de administrador e parceiro.
+2. Validar no ambiente de preview a venda normal e cortesia com preços diferentes entre Loja e Cooler, inclusive desconto, comissão e total gravado.
+3. Migrar saldo, movimentos, vendas e transferências para as tabelas normalizadas em operações transacionais, com conciliação por produto, PDV, período, `transaction_id`, cortesia, comissão e total.
 4. Atualizar relatórios de repasse e desempenho para consultar a fonte normalizada.
-5. Atualizar o cardápio público para consultar uma view segura baseada no relacionamento PDV/estoque normalizado.
-6. Testar RLS para anônimo, administrador e parceiro; revisar funções SECURITY DEFINER e políticas permissivas duplicadas.
-7. Executar testes de regressão: login/logout, cadastro/edição, saldo inicial, estoque mínimo, venda, cortesia, falta de saldo, transferência, devolução, relatórios e os dois cardápios.
-8. Só depois de conciliar os resultados, planejar a desativação das tabelas legadas. Não apagar dados nem estruturas antigas antes disso.
+5. Testar RLS para anônimo, administrador e parceiro; revisar todas as funções `SECURITY DEFINER`.
+6. Executar regressão: login/logout, cadastro/edição, associação, saldo inicial, mínimo, venda, cortesia, falta de saldo, transferência, devolução parcial/total, relatórios e os dois cardápios.
+7. Só depois de conciliar os resultados, planejar a desativação das tabelas legadas. Não apagar dados nem estruturas antigas antes disso.
 
 ## Validação de entrega
 
-- A verificação Vercel do commit de código mais recente retornou sucesso.
-- Isso não significa que o fluxo completo esteja homologado.
+- O compare entre `main` e `feature/loja-cooler-multi-pdv` confirmou a branch à frente e sem commits pendentes de integração (27 commits à frente, 0 atrás na última consulta).
+- A verificação Vercel do commit de código consultado retornou sucesso; isso não substitui homologação funcional.
 - Nenhuma publicação em produção ou merge na `main` foi autorizado ou realizado nesta etapa.
