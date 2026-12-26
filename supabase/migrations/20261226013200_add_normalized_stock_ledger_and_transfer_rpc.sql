@@ -23,6 +23,34 @@ select pe.estoque_id, inv.product_id, greatest(inv.quantity, 0)
   join public.pdv_estoques pe on pe.pdv_id = p.id and pe.estoque_padrao
 on conflict (estoque_id, produto_id) do nothing;
 
+-- Mantém o contrato público atual, mas passa a consultar exclusivamente
+-- o saldo associado ao PDV solicitado por seu slug (cooler ou loja).
+create or replace view public.v_public_menu_products as
+select
+  p.id,
+  p.name,
+  p.category,
+  p.description,
+  p.photo_url,
+  p.available,
+  p.contains_alcohol,
+  p.stock_control_enabled,
+  pdv.slug as location_id,
+  coalesce(s.quantidade, 0) as stock_quantity,
+  pp.estoque_minimo as stock_minimum
+from public.products p
+join public.pdv_produtos pp
+  on pp.produto_id = p.id and pp.ativo
+join public.pdvs pdv
+  on pdv.id = pp.pdv_id and pdv.ativo
+join public.pdv_estoques pe
+  on pe.pdv_id = pdv.id and pe.estoque_padrao
+join public.estoques e
+  on e.id = pe.estoque_id and e.ativo
+left join public.estoque_saldos s
+  on s.estoque_id = e.id and s.produto_id = p.id
+where p.available = true;
+
 alter table public.estoque_saldos enable row level security;
 
 drop policy if exists estoque_saldos_admin_select on public.estoque_saldos;
