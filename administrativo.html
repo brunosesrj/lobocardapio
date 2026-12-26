@@ -393,28 +393,43 @@
 
       <!-- INVENTORY MANAGEMENT -->
       <div id="panel-inventory" class="hidden bg-white rounded-3xl border border-amber-200 p-5 sm:p-7 shadow-sm space-y-5">
-        <div class="flex flex-wrap items-start justify-between gap-3"><div><h2 class="text-lg font-extrabold text-[#0b2545]">Controle de estoque</h2><p class="text-sm text-stone-500">Selecione o ponto de venda para consultar e movimentar o estoque correspondente.</p></div><button id="inventory-refresh" class="px-3 py-2 rounded-xl border border-amber-200 text-sm font-semibold">Atualizar</button></div>
-        <div class="flex flex-wrap items-end gap-3 rounded-xl bg-amber-50 border border-amber-200 p-3">
-          <label class="text-sm font-bold text-[#0b2545]">Estoque em operação
-            <select id="inventory-location" class="mt-1 min-w-48 rounded-xl border border-amber-300 bg-white p-3 text-sm font-semibold"></select>
-          </label>
-          <p id="inventory-location-help" class="text-xs text-stone-600 pb-2">Os saldos e movimentações exibidos pertencem ao ponto selecionado.</p>
-        </div>
-        <div class="flex flex-wrap gap-2"><button id="inventory-transfer-open" type="button" class="px-4 py-3 rounded-xl bg-sky-700 text-white text-sm font-bold">Transferir quantidades entre estoques</button></div>
-        <div id="inventory-alerts" class="space-y-2"></div>
-        <div id="inventory-products" class="space-y-3"></div>
-        <div class="border-t border-stone-100 pt-4"><h3 class="font-bold text-[#0b2545] mb-2">Movimentações recentes</h3><div id="inventory-history" class="overflow-x-auto text-sm"></div></div>
-      </div>
-      <div id="stock-transfer-modal" class="hidden fixed inset-0 z-[100] items-center justify-center bg-slate-950/60 p-3">
-        <section class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-4 sm:p-6 shadow-2xl space-y-4">
-          <div class="flex items-center justify-between gap-3"><div><h2 class="text-xl font-extrabold text-[#0b2545]">Transferência de estoque</h2><p class="text-sm text-stone-500">Escolha origem, destino e quantidade de cada sabor.</p></div><button id="stock-transfer-close" type="button" class="rounded-lg border px-3 py-2 font-bold">Fechar</button></div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="text-sm font-bold">Origem<select id="stock-transfer-from" class="mt-1 w-full rounded-xl border p-3"></select></label><label class="text-sm font-bold">Destino<select id="stock-transfer-to" class="mt-1 w-full rounded-xl border p-3"></select></label></div>
-          <p class="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Digite a quantidade desejada em cada sabor. Deixe zero nos sabores que não serão transferidos. O lote será confirmado de uma só vez.</p>
-          <div id="stock-transfer-items" class="divide-y divide-stone-100"><p class="p-3 text-sm text-stone-500">Selecione a origem.</p></div>
-          <div class="flex flex-col-reverse sm:flex-row justify-end gap-2"><button id="stock-transfer-cancel" type="button" class="rounded-xl border px-4 py-3 font-semibold">Cancelar</button><button id="stock-transfer-confirm" type="button" class="rounded-xl bg-orange-600 px-4 py-3 font-bold text-white">Confirmar transferência</button></div>
+        <div class="flex flex-wrap items-start justify-between gap-3"><div><h2 class="text-lg font-extrabold text-[#0b2545]">Gestão de estoque</h2><p class="text-sm text-stone-500">Consulte saldos e registre cada tipo de movimentação em sua própria tela.</p></div><button id="inventory-refresh" class="px-3 py-2 rounded-xl border border-amber-200 text-sm font-semibold">Atualizar</button></div>
+        <div class="flex flex-wrap items-end gap-3 rounded-xl bg-amber-50 border border-amber-200 p-3"><label class="text-sm font-bold text-[#0b2545]">Estoque em operação<select id="inventory-location" class="mt-1 min-w-48 rounded-xl border border-amber-300 bg-white p-3 text-sm font-semibold"></select></label><p class="text-xs text-stone-600 pb-2">As operações abaixo serão registradas no estoque selecionado, exceto transferências, que possuem origem e destino próprios.</p></div>
+        <nav class="flex flex-wrap gap-2 border-b pb-3" aria-label="Subtelas de gestão de estoque">
+          <button type="button" data-stock-tab="overview" class="stock-subtab rounded-xl px-3 py-2 text-sm font-bold bg-orange-600 text-white">Visão geral</button>
+          <button type="button" data-stock-tab="production" class="stock-subtab rounded-xl px-3 py-2 text-sm font-bold border">Entrada por produção</button>
+          <button type="button" data-stock-tab="transfer" class="stock-subtab rounded-xl px-3 py-2 text-sm font-bold border">Transferências</button>
+          <button type="button" data-stock-tab="adjustment" class="stock-subtab rounded-xl px-3 py-2 text-sm font-bold border">Ajuste de saldo</button>
+          <button type="button" data-stock-tab="history" class="stock-subtab rounded-xl px-3 py-2 text-sm font-bold border">Histórico</button>
+        </nav>
+        <section id="stock-subpanel-overview" class="stock-subpanel space-y-4"><div id="inventory-alerts" class="space-y-2"></div><div id="inventory-products" class="space-y-3"></div></section>
+        <section id="stock-subpanel-production" class="stock-subpanel hidden space-y-4">
+          <div><h3 class="text-lg font-extrabold text-[#0b2545]">Registrar produção</h3><p class="text-sm text-stone-500">Informe o sabor e a quantidade produzida. O saldo será acrescido e a entrada ficará registrada como produção.</p></div>
+          <form id="stock-production-form" class="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl border p-4">
+            <label class="text-sm font-semibold">Sabor/produto<select id="stock-production-product" required class="mt-1 w-full rounded-xl border p-3"></select></label>
+            <label class="text-sm font-semibold">Quantidade produzida<input id="stock-production-quantity" type="number" min="1" step="1" required placeholder="Ex.: 20" class="mt-1 w-full rounded-xl border p-3"></label>
+            <label class="text-sm font-semibold sm:col-span-2">Observação (opcional)<input id="stock-production-notes" maxlength="250" placeholder="Ex.: Produção da manhã / lote 26-12" class="mt-1 w-full rounded-xl border p-3"></label>
+            <div class="sm:col-span-2"><button type="submit" id="stock-production-submit" class="rounded-xl bg-orange-600 px-5 py-3 font-bold text-white">Registrar entrada da produção</button></div>
+          </form>
         </section>
+        <section id="stock-subpanel-transfer" class="stock-subpanel hidden space-y-4">
+          <div><h3 class="text-lg font-extrabold text-[#0b2545]">Transferência entre estoques</h3><p class="text-sm text-stone-500">Escolha origem e destino e informe quanto de cada sabor será movimentado. Não é necessário transferir o saldo inteiro.</p></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><label class="text-sm font-bold">Origem<select id="stock-transfer-from" class="mt-1 w-full rounded-xl border p-3"></select></label><label class="text-sm font-bold">Destino<select id="stock-transfer-to" class="mt-1 w-full rounded-xl border p-3"></select></label></div>
+          <div id="stock-transfer-items" class="divide-y divide-stone-100 rounded-xl border p-3"><p class="text-sm text-stone-500">Selecione a origem.</p></div>
+          <button id="stock-transfer-confirm" type="button" class="rounded-xl bg-sky-700 px-5 py-3 font-bold text-white">Confirmar transferência</button>
+        </section>
+        <section id="stock-subpanel-adjustment" class="stock-subpanel hidden space-y-4">
+          <div><h3 class="text-lg font-extrabold text-[#0b2545]">Ajuste de saldo</h3><p class="text-sm text-stone-500">Use para corrigir uma contagem física ou erro. O sistema registra a diferença e exige um motivo. Para produto recém-produzido, use Entrada por produção.</p></div>
+          <form id="stock-adjustment-form" class="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl border p-4">
+            <label class="text-sm font-semibold">Sabor/produto<select id="stock-adjustment-product" required class="mt-1 w-full rounded-xl border p-3"></select></label>
+            <label class="text-sm font-semibold">Novo saldo contado<input id="stock-adjustment-quantity" type="number" min="0" step="1" required class="mt-1 w-full rounded-xl border p-3"></label>
+            <label class="text-sm font-semibold">Estoque mínimo<input id="stock-adjustment-minimum" type="number" min="0" step="1" required class="mt-1 w-full rounded-xl border p-3"></label>
+            <label class="text-sm font-semibold sm:col-span-2">Motivo obrigatório<input id="stock-adjustment-reason" minlength="3" maxlength="250" required placeholder="Ex.: contagem física / perda / correção de lançamento" class="mt-1 w-full rounded-xl border p-3"></label>
+            <div class="sm:col-span-2"><button type="submit" class="rounded-xl bg-orange-600 px-5 py-3 font-bold text-white">Registrar ajuste de saldo</button></div>
+          </form>
+        </section>
+        <section id="stock-subpanel-history" class="stock-subpanel hidden space-y-3"><h3 class="font-bold text-[#0b2545]">Histórico de movimentações</h3><div id="inventory-history" class="overflow-x-auto text-sm"></div></section>
       </div>
-
       <!-- REPASSES REPORT -->
       <div id="panel-repasses" class="hidden bg-white rounded-3xl border border-amber-200 p-5 sm:p-7 shadow-sm space-y-4">
         <h2 class="text-lg font-extrabold text-[#0b2545]">Relatório de repasse</h2>
