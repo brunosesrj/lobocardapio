@@ -1322,14 +1322,19 @@
         await loadProductsFromCloud();await loadInventory();showToast('Transferência concluída: '+data.units_transferred+' unidade(s) em '+data.products_transferred+' sabor(es).');
       }catch(err){console.error(err);showToast(err.message||'Não foi possível concluir a transferência.','error');}finally{button.disabled=false;button.textContent='Confirmar transferência';}
     }
-    document.getElementById('inventory-transfer-open').addEventListener('click',openStockTransferModal);
     document.getElementById('stock-transfer-from').addEventListener('change',async()=>{const f=document.getElementById('stock-transfer-from').value;document.getElementById('stock-transfer-to').innerHTML=(currentUserLocations||[]).map(x=>x.location_id).filter(id=>id!==f).map(id=>'<option value="'+id+'">'+(id==='loja'?'Loja':'Cooler')+'</option>').join('');await loadStockTransferItems();});
     document.getElementById('stock-transfer-confirm').addEventListener('click',submitStockTransfer);
 
     function switchStockSubtab(name){
       document.querySelectorAll('.stock-subpanel').forEach(panel=>panel.classList.toggle('hidden',panel.id!=='stock-subpanel-'+name));
       document.querySelectorAll('.stock-subtab').forEach(button=>{const active=button.dataset.stockTab===name;button.classList.toggle('bg-orange-600',active);button.classList.toggle('text-white',active);button.classList.toggle('border',!active);});
-      if(name==='transfer') loadStockTransferItems();
+      if(name==='transfer'){
+        const allowed=(currentUserLocations||[]).map(x=>x.location_id);
+        const from=document.getElementById('stock-transfer-from'),to=document.getElementById('stock-transfer-to');
+        from.innerHTML=allowed.map(id=>'<option value="'+id+'">'+(id==='loja'?'Loja':'Cooler')+'</option>').join('');
+        if(allowed.length>1){from.value=allowed.includes(currentLocationId)?currentLocationId:allowed[0];to.innerHTML=allowed.filter(id=>id!==from.value).map(id=>'<option value="'+id+'">'+(id==='loja'?'Loja':'Cooler')+'</option>').join('');loadStockTransferItems();}
+        else document.getElementById('stock-transfer-items').innerHTML='<p class="text-sm text-red-700">Seu usuário precisa ter acesso aos dois estoques para transferir.</p>';
+      }
       if(name==='production'||name==='adjustment') loadStockProductSelectors();
     }
     async function loadStockProductSelectors(){
