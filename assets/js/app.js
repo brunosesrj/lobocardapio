@@ -181,10 +181,10 @@
       const { data: inventory, error: inventoryError } = await supabaseClient.from('pdv_product_inventory').select('product_id,quantity,minimum').eq('location_id', currentLocationId);
       if (inventoryError) throw inventoryError;
       const byProduct = new Map((inventory || []).map(row => [row.product_id, row]));
-      appState.products = (data || []).filter(row => associatedIds.has(row.id)).map(row => {
+      appState.products = (data || []).map(row => {
         const association = associationByProduct.get(row.id), stock = byProduct.get(row.id);
-        return {...mapCloudProduct(row), salePrice:Number(association.preco_venda), stockQuantity:Number(stock?.quantity || 0),
-          stockMinimum:Number(association.estoque_minimo ?? stock?.minimum ?? 0), stockControlEnabled:true};
+        return {...mapCloudProduct(row), isAssociated:associatedIds.has(row.id), salePrice:association?Number(association.preco_venda):0,
+          stockQuantity:Number(stock?.quantity || 0), stockMinimum:Number(association?.estoque_minimo ?? stock?.minimum ?? 0), stockControlEnabled:true};
       });
       renderViews();
     }
@@ -422,7 +422,7 @@
     function renderPdvProductMenu() {
       const grid=document.getElementById('pdv-products-grid');
       if(!grid) return;
-      const available=appState.products.filter(productCanAppearInMenu);
+      const available=appState.products.filter(p=>productCanAppearInMenu(p)&&p.isAssociated);
       const cats=['Todos',...new Set(available.map(p=>p.category).filter(Boolean))];
       if(!cats.includes(pdvMenuCategory)) pdvMenuCategory='Todos';
       document.getElementById('pdv-menu-categories').innerHTML=cats.length>2?cats.map(c=>'<button type="button" data-pdv-category="'+escapeHtml(c)+'" class="shrink-0 rounded-full border px-3 py-2 text-xs font-bold '+(c===pdvMenuCategory?'bg-orange-600 text-white border-orange-600':'bg-white text-[#0b2545] border-amber-200')+'">'+escapeHtml(c)+'</button>').join(''):'';
@@ -431,7 +431,7 @@
       grid.innerHTML=products.map(p=>{
         const outOfStock=productIsOutOfStock(p);
         const photo=p.photo?'<img src="'+escapeHtml(p.photo)+'" alt="'+escapeHtml(p.name)+'" loading="lazy" referrerpolicy="no-referrer" class="h-full w-full object-cover '+(outOfStock?'grayscale opacity-50':'')+'" onerror="this.onerror=null;this.style.display=\'none\';this.nextElementSibling.classList.remove(\'hidden\');" />':'';
-        return '<article class="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm flex flex-col"><div class="relative aspect-square bg-amber-50">'+photo+'<div class="'+(p.photo?'hidden ':'')+'absolute inset-0 flex flex-col items-center justify-center gap-2 text-amber-700 bg-amber-50"><span class="text-3xl">🍧</span><span class="text-xs font-semibold">Foto indisponível</span></div>'+(outOfStock?'<span class="absolute inset-0 flex items-center justify-center bg-black/35 text-center text-sm font-extrabold tracking-wider text-white">ESGOTADO</span>':'')+'</div><div class="p-2.5 flex flex-1 flex-col gap-2"><h3 class="text-sm font-extrabold text-[#0b2545] leading-tight">'+escapeHtml(p.name)+'</h3><p class="text-xs text-stone-500 line-clamp-2">'+escapeHtml(p.description)+'</p><div class="mt-auto flex items-center gap-2"><input aria-label="Quantidade de '+escapeHtml(p.name)+'" id="pdv-qty-'+escapeHtml(p.id)+'" type="number" min="1" step="1" value="1" '+(outOfStock?'disabled ':'')+'class="w-16 rounded-lg border border-stone-200 p-2 text-center text-sm" /><button type="button" data-pdv-add-product="'+escapeHtml(p.id)+'" '+(outOfStock?'disabled ':'')+'class="flex-1 rounded-lg '+(outOfStock?'bg-stone-400 cursor-not-allowed':'bg-[#0b2545]')+' px-2 py-2 text-xs font-bold text-white">'+(outOfStock?'ESGOTADO':'Adicionar')+'</button></div>'+(p.stockControlEnabled?'<span class="text-[10px] text-stone-500">Estoque: '+(p.stockQuantity??p.stock_quantity??0)+'</span>':'')+'</div></article>';
+        return '<article class="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm flex flex-col"><div class="relative aspect-square bg-amber-50">'+photo+'<div class="'+(p.photo?'hidden ':'')+'absolute inset-0 flex flex-col items-center justify-center gap-2 text-amber-700 bg-amber-50"><span class="text-3xl">🍧</span><span class="text-xs font-semibold">Foto indisponível</span></div>'+(outOfStock?'<span class="absolute inset-0 flex items-center justify-center bg-black/35 text-center text-sm font-extrabold tracking-wider text-white">ESGOTADO</span>':'')+'</div><div class="p-2.5 flex flex-1 flex-col gap-2"><h3 class="text-sm font-extrabold text-[#0b2545] leading-tight">'+escapeHtml(p.name)+'</h3><strong class="text-sm text-orange-700">'+money(p.salePrice||0)+'</strong><p class="text-xs text-stone-500 line-clamp-2">'+escapeHtml(p.description)+'</p><div class="mt-auto flex items-center gap-2"><input aria-label="Quantidade de '+escapeHtml(p.name)+'" id="pdv-qty-'+escapeHtml(p.id)+'" type="number" min="1" step="1" value="1" '+(outOfStock?'disabled ':'')+'class="w-16 rounded-lg border border-stone-200 p-2 text-center text-sm" /><button type="button" data-pdv-add-product="'+escapeHtml(p.id)+'" '+(outOfStock?'disabled ':'')+'class="flex-1 rounded-lg '+(outOfStock?'bg-stone-400 cursor-not-allowed':'bg-[#0b2545]')+' px-2 py-2 text-xs font-bold text-white">'+(outOfStock?'ESGOTADO':'Adicionar')+'</button></div>'+(p.stockControlEnabled?'<span class="text-[10px] text-stone-500">Estoque: '+(p.stockQuantity??p.stock_quantity??0)+'</span>':'')+'</div></article>';
       }).join('')||'<p class="col-span-full py-8 text-center text-sm text-stone-500">Nenhum sabor encontrado.</p>';
     }
 
@@ -443,11 +443,13 @@
     function renderPdvCart() {
       const payment=document.getElementById('pdv-payment').value;
       const type=payment==='courtesy'?'courtesy':'sale';
-      const unit=pdvUnitPrice(type);
+      const discount=type==='courtesy'?Number(pdvSettings.courtesy_discount_percent||0):0;
       const list=document.getElementById('pdv-cart-list');
       const totalQty=pdvCart.reduce((n,x)=>n+x.quantity,0);
-      list.innerHTML=pdvCart.length?pdvCart.map((x,i)=>`<div class="flex items-center justify-between gap-3 border-b border-stone-100 pb-2"><div><strong>${escapeHtml(x.name)}</strong><div class="text-xs text-stone-500">${x.quantity} × ${money(unit)}</div></div><div class="flex items-center gap-2"><strong>${money(x.quantity*unit)}</strong><button type="button" data-cart-remove="${i}" class="text-red-700 underline text-xs">Remover</button></div></div>`).join(''):'<p class="text-stone-500">Nenhum sabor adicionado.</p>';
-      const total=pdvCart.reduce((n,x)=>n+x.quantity*unit,0);
+      const priced=pdvCart.map(x=>({...x,unit:Math.round(Number(x.unitPrice||0)*(1-discount/100)*100)/100}));
+      list.innerHTML=priced.length?priced.map((x,i)=>`<div class="flex items-center justify-between gap-3 border-b border-stone-100 pb-2"><div><strong>${escapeHtml(x.name)}</strong><div class="text-xs text-stone-500">${x.quantity} × ${money(x.unit)}</div></div><div class="flex items-center gap-2"><strong>${money(x.quantity*x.unit)}</strong><button type="button" data-cart-remove="${i}" class="text-red-700 underline text-xs">Remover</button></div></div>`).join(''):'<p class="text-stone-500">Nenhum sabor adicionado.</p>';
+      const total=priced.reduce((n,x)=>n+x.quantity*x.unit,0);
+      const unit=totalQty?total/totalQty:0;
       const preview=document.getElementById('pdv-price-preview');
       preview.textContent=type==='courtesy'?'Cortesia · desconto de '+Number(pdvSettings.courtesy_discount_percent||0)+'% aplicado · '+money(unit)+' por unidade · '+totalQty+' unidade(s) no carrinho · sem pagamento agora':'Venda normal · '+money(unit)+' por unidade · '+totalQty+' unidade(s) no carrinho';
       document.getElementById('pdv-payment-help').textContent=type==='courtesy'?'Cortesia selecionada: o desconto é automático, o lançamento será registrado como cortesia e o valor ficará para repasse posterior.':'Escolha como o cliente vai pagar. Cada carrinho aceita uma única forma de pagamento.';
@@ -1036,7 +1038,7 @@
       const next=(existing?.quantity||0)+quantity;
       if(product.stockControlEnabled&&next>product.stockQuantity){showToast('Estoque insuficiente. Disponível: '+product.stockQuantity+' unidade(s).','error');return;}
       pendingSaleTransactionId = null;
-      if(existing)existing.quantity=next;else pdvCart.push({product_id:String(product.id),name:product.name,quantity});
+      if(existing)existing.quantity=next;else pdvCart.push({product_id:String(product.id),name:product.name,quantity,unitPrice:Number(product.salePrice||0)});
       renderPdvCart();showToast(quantity+' × '+product.name+' adicionado(s) ao carrinho.');
     });
     document.getElementById('pdv-cart-list').addEventListener('click',e=>{
