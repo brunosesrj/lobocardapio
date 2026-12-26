@@ -281,6 +281,23 @@
             ></textarea>
           </div>
 
+          <!-- Estoque inicial por ponto de venda -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
+            <label class="text-sm font-semibold text-[#0b2545]">Ponto de venda
+              <select id="product-stock-location" class="mt-1 w-full rounded-xl border border-sky-200 bg-white p-2.5 text-sm">
+                <option value="cooler">Cooler</option>
+                <option value="loja">Loja</option>
+              </select>
+            </label>
+            <label class="text-sm font-semibold text-[#0b2545]">Saldo inicial
+              <input id="product-stock-initial" type="number" min="0" step="1" value="0" class="mt-1 w-full rounded-xl border border-sky-200 bg-white p-2.5 text-sm" />
+            </label>
+            <label class="text-sm font-semibold text-[#0b2545]">Estoque mínimo / reposição
+              <input id="product-stock-minimum" type="number" min="0" step="1" value="0" class="mt-1 w-full rounded-xl border border-sky-200 bg-white p-2.5 text-sm" />
+            </label>
+            <p class="sm:col-span-3 text-xs text-sky-900">O saldo informado será lançado no ponto escolhido. O outro ponto começa com saldo zero. O mínimo gera alerta de reposição.</p>
+          </div>
+
           <!-- Availability -->
           <div class="flex items-center justify-between p-3.5 rounded-xl bg-amber-50/50 border border-amber-200">
             <div>
