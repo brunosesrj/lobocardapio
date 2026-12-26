@@ -82,3 +82,14 @@ Atualizado em 26/12/2026. Branch de trabalho: `feature/loja-cooler-multi-pdv`.
 - O valor é distribuído entre os itens do carrinho e persistido em `pdv_sales.discount_amount`, com tipo e nome de desconto registrados. O trigger valida no servidor se o tipo está ativo e associado ao PDV, impede desconto sem tipo, valor negativo ou maior que o subtotal e impede combinar com cortesia.
 - O preço de venda do produto não é alterado. A soma líquida de cada linha é persistida em `total_amount`.
 - JavaScript passou pela verificação sintática. Falta teste funcional autenticado de ponta a ponta (desconto parcial, limite de subtotal, mudança de PDV, retry idempotente, relatório e cortesia). Não houve merge na `main` nem publicação em produção.
+
+## Aplicação de descontos por item ou por compra — 26/12/2026
+
+- O cadastro de tipos de desconto passa a exigir o escopo de aplicação: `item` (valor por unidade, multiplicado pela quantidade) ou `total` (um valor único para a transação).
+- O tipo **Instagram** permanece associado somente ao Cooler e é configurado como `item`.
+- Para descontos por item, `pdv_sales.discount_type_id` identifica o tipo no registro do item; `discount_unit_amount` guarda o valor por unidade e `discount_amount` guarda o valor total descontado daquela linha (valor unitário × quantidade). O trigger valida o escopo e calcula o total no servidor.
+- Para descontos sobre o total da compra, o novo cabeçalho `pdv_sale_transactions` guarda o tipo, snapshot do nome, valor total, vendedor e PDV. As linhas em `pdv_sales` não recebem tipo nem valor de desconto individual; um trigger de instrução distribui apenas o efeito financeiro em `total_amount`, para manter as somas financeiras existentes coerentes.
+- Criada a migração `supabase/migrations/20261226130000_discount_application_scope.sql` com coluna de aplicação, cabeçalho transacional, RLS, constraints e triggers. **A migração ainda não foi aplicada ao projeto Supabase hospedado**, para não alterar um banco que possa estar ligado à produção antes de confirmar um ambiente isolado de testes.
+- Atualizada a interface administrativa e a frente de caixa para mostrar o campo conforme a aplicação escolhida.
+- Pendente: confirmar ambiente Supabase de testes, aplicar migração nesse ambiente, validar trigger e RLS, testar vendas com desconto por item e total, retry/idempotência e relatórios. Nenhuma publicação em produção ou merge na `main` foi autorizado.
+
