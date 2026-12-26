@@ -241,6 +241,30 @@ REFERENCING NEW TABLE AS inserted_rows
 FOR EACH STATEMENT
 EXECUTE FUNCTION private.pdv_apply_transaction_discount();
 
+
+-- Fonte consultável para relatórios: somente descontos aplicados diretamente às linhas.
+CREATE OR REPLACE VIEW public.v_pdv_item_discounts
+WITH (security_invoker = true)
+AS
+SELECT
+  s.id AS sale_item_id,
+  s.transaction_id,
+  s.created_at,
+  s.seller_id,
+  s.location_id,
+  s.product_id,
+  s.product_name,
+  s.quantity,
+  s.discount_type_id,
+  s.discount_type_name,
+  s.discount_unit_amount,
+  s.discount_amount AS item_discount_total
+FROM public.pdv_sales s
+WHERE s.discount_type_id IS NOT NULL
+  AND s.discount_amount > 0;
+
+GRANT SELECT ON public.v_pdv_item_discounts TO authenticated;
+
 -- Snapshot e vínculo do tipo de desconto permanecem no cabeçalho para auditoria.
 COMMENT ON TABLE public.pdv_sale_transactions IS
   'Cabeçalho da transação para descontos aplicados uma única vez sobre a compra inteira.';
