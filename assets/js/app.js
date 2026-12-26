@@ -128,6 +128,7 @@
     let currentPdvUser = null;
     let currentLocationId = 'cooler';
     let currentUserLocations = [];
+    let inventoryRowsForTransfer = [];
     let pdvSettings = { sale_price: 7, courtesy_discount_percent: 50, cost_per_unit: 3.5, commission_per_unit: 1 };
     let pdvCart = [];
     let pdvDiscountTypes = [];
@@ -320,9 +321,10 @@
       const { data, error } = await supabaseClient.from('pdv_product_inventory').select('product_id,quantity,minimum,products(id,name,available,stock_control_enabled,contains_alcohol)').eq('location_id',currentLocationId).order('product_id');
       if (error) throw error;
       const rows = (data || []).map(r => ({...r.products,id:r.product_id,stock_quantity:r.quantity,stock_minimum:r.minimum,stock_control_enabled:true})).filter(r=>r.id);
+      inventoryRowsForTransfer = rows;
       const low = rows.filter(p => p.stock_control_enabled && p.stock_quantity <= p.stock_minimum);
       document.getElementById('inventory-alerts').innerHTML = low.length ? `<div class="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-800 font-semibold">⚠️ ${low.length} sabor(es) no mínimo ou abaixo: ${low.map(p=>escapeHtml(p.name)).join(', ')}.</div>` : '<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-800">Estoque dentro dos mínimos configurados.</div>';
-      document.getElementById('inventory-products').innerHTML = rows.map(p => `<div class="grid grid-cols-1 sm:grid-cols-[1fr_110px_110px_120px] gap-2 items-center rounded-xl border border-stone-200 p-3"><div><strong class="text-sm text-[#0b2545]">${escapeHtml(p.name)}</strong><div class="text-xs text-stone-500">${p.stock_control_enabled?`Atual: ${p.stock_quantity} • mínimo: ${p.stock_minimum}`:'Contagem inicial pendente'}${p.contains_alcohol?' • contém álcool':''}</div></div><label class="text-xs font-semibold">Quantidade<input type="number" min="0" step="1" id="stock-qty-${p.id}" value="${p.stock_quantity}" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm"></label><label class="text-xs font-semibold">Mínimo<input type="number" min="0" step="1" id="stock-min-${p.id}" value="${p.stock_minimum}" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm"></label><div class="flex flex-wrap gap-2"><button data-stock-save="${p.id}" class="rounded-lg bg-orange-600 text-white px-3 py-2 text-sm font-bold">Salvar estoque</button><button data-move-stock="${p.id}" class="rounded-lg bg-sky-700 text-white px-3 py-2 text-sm font-bold">${currentLocationId==='loja'?'Transferir para Cooler':'Devolver para Loja'}</button></div></div>`).join('') || '<p class="text-sm text-stone-500">Nenhum produto cadastrado.</p>';
+      document.getElementById('inventory-products').innerHTML = rows.map(p => `<div class="grid grid-cols-1 sm:grid-cols-[1fr_110px_110px_120px] gap-2 items-center rounded-xl border border-stone-200 p-3"><div><strong class="text-sm text-[#0b2545]">${escapeHtml(p.name)}</strong><div class="text-xs text-stone-500">${p.stock_control_enabled?`Atual: ${p.stock_quantity} • mínimo: ${p.stock_minimum}`:'Contagem inicial pendente'}${p.contains_alcohol?' • contém álcool':''}</div></div><label class="text-xs font-semibold">Quantidade<input type="number" min="0" step="1" id="stock-qty-${p.id}" value="${p.stock_quantity}" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm"></label><label class="text-xs font-semibold">Mínimo<input type="number" min="0" step="1" id="stock-min-${p.id}" value="${p.stock_minimum}" class="mt-1 w-full rounded-lg border border-stone-200 p-2 text-sm"></label><div class="flex flex-wrap gap-2"><button data-stock-save="${p.id}" class="rounded-lg bg-orange-600 text-white px-3 py-2 text-sm font-bold">Salvar estoque</button></div></div>`).join('') || '<p class="text-sm text-stone-500">Nenhum produto cadastrado.</p>';
       const { data: moves, error: moveError } = await supabaseClient.from('pdv_inventory_movements').select('id,movement_type,quantity_delta,quantity_before,quantity_after,created_at,products(name),pdv_users(display_name)').eq('location_id',currentLocationId).order('created_at',{ascending:false}).limit(30);
       if (moveError) throw moveError;
       const labels={initial:'Contagem inicial',entry:'Reposição',sale:'Venda',courtesy:'Cortesia',adjustment:'Ajuste',transfer_out:'Transferência enviada',transfer_in:'Transferência recebida',return_out:'Devolução enviada',return_in:'Devolução recebida'};
@@ -1283,7 +1285,7 @@
         if(reset){const password=prompt(`Nova senha para ${reset.dataset.userName} (mínimo 8 caracteres):`);if(password===null)return;if(password.length<8){showToast('A senha precisa ter pelo menos 8 caracteres.','error');return;}await callPdvUserAdmin({action:'reset_password',user_id:reset.dataset.userPassword,password});showToast('Senha redefinida.');}
       }catch(err){console.error(err);showToast(err.message||'Não foi possível concluir a operação.','error');}
     });
-    document.getElementById('inventory-products').addEventListener('click',async e=>{const save=e.target.closest('[data-stock-save]');if(save){saveInventoryRow(save.dataset.stockSave);return;}const move=e.target.closest('[data-move-stock]');if(!move)return;const quantity=Number(prompt(currentLocationId==='loja'?'Quantidade para transferir da Loja para o Cooler:':'Quantidade restante para devolver do Cooler para a Loja:'));if(!Number.isInteger(quantity)||quantity<1)return;const from=currentLocationId,to=from==='loja'?'cooler':'loja';try{const {error}=await supabaseClient.rpc('pdv_transfer_stock',{p_product_id:move.dataset.moveStock,p_quantity:quantity,p_from:from,p_to:to,p_return:from==='cooler'});if(error)throw error;await loadProductsFromCloud();await loadInventory();showToast(from==='loja'?'Transferência para o Cooler registrada.':'Devolução para a Loja registrada.');}catch(err){console.error(err);showToast(err.message||'Não foi possível movimentar o estoque.','error');}});
+    document.getElementById('inventory-products').addEventListener('click',e=>{const save=e.target.closest('[data-stock-save]');if(save)saveInventoryRow(save.dataset.stockSave);});if(error)throw error;await loadProductsFromCloud();await loadInventory();showToast(from==='loja'?'Transferência para o Cooler registrada.':'Devolução para a Loja registrada.');}catch(err){console.error(err);showToast(err.message||'Não foi possível movimentar o estoque.','error');}});
     document.getElementById('inventory-location')?.addEventListener('change',async e=>{
       const next=e.target.value;
       if(!currentUserLocations.some(x=>x.location_id===next)) return;
@@ -1294,6 +1296,38 @@
       try{await loadProductsFromCloud();await loadInventory();await loadTodaySales();}
       catch(err){console.error(err);showToast('Não foi possível carregar o estoque selecionado.','error');}
     });
+    async function openStockTransferModal(){
+      const allowed=(currentUserLocations||[]).map(x=>x.location_id);
+      const from=document.getElementById('stock-transfer-from'); const to=document.getElementById('stock-transfer-to');
+      from.innerHTML=allowed.map(id=>'<option value="'+id+'">'+(id==='loja'?'Loja':'Cooler')+'</option>').join('');
+      if(allowed.length<2){showToast('Seu usuário precisa ter acesso aos dois estoques para transferir.','error');return;}
+      from.value=allowed.includes(currentLocationId)?currentLocationId:allowed[0];
+      to.innerHTML=allowed.filter(id=>id!==from.value).map(id=>'<option value="'+id+'">'+(id==='loja'?'Loja':'Cooler')+'</option>').join('');
+      document.getElementById('stock-transfer-modal').classList.remove('hidden'); document.getElementById('stock-transfer-modal').classList.add('flex');
+      await loadStockTransferItems();
+    }
+    async function loadStockTransferItems(){
+      const from=document.getElementById('stock-transfer-from').value, list=document.getElementById('stock-transfer-items');
+      list.innerHTML='<p class="p-3 text-sm text-stone-500">Carregando saldos...</p>';
+      try{const {data,error}=await supabaseClient.from('pdv_product_inventory').select('product_id,quantity,products(name)').eq('location_id',from).gt('quantity',0).order('product_id');if(error)throw error;
+        list.innerHTML=(data||[]).filter(x=>x.products).map(x=>'<div class="grid grid-cols-[minmax(0,1fr)_100px] gap-3 items-center border-b py-3"><div><strong class="block text-sm">'+escapeHtml(x.products.name)+'</strong><span class="text-xs text-stone-500">Disponível: '+x.quantity+'</span></div><input aria-label="Quantidade para transferir" data-transfer-product="'+x.product_id+'" data-transfer-max="'+x.quantity+'" type="number" min="0" max="'+x.quantity+'" step="1" value="0" class="w-full rounded-lg border p-3 text-center font-semibold"></div>').join('')||'<p class="p-3 text-sm text-stone-500">Não há saldo disponível neste estoque.</p>';
+      }catch(err){console.error(err);list.innerHTML='<p class="p-3 text-sm text-red-700">Não foi possível carregar os saldos.</p>';}
+    }
+    async function submitStockTransfer(){
+      const from=document.getElementById('stock-transfer-from').value,to=document.getElementById('stock-transfer-to').value;
+      const items=Array.from(document.querySelectorAll('[data-transfer-product]')).map(input=>({product_id:input.dataset.transferProduct,quantity:Number(input.value),max:Number(input.dataset.transferMax)})).filter(x=>x.quantity>0);
+      if(from===to){showToast('Escolha estoques diferentes.','error');return;} if(!items.length){showToast('Informe a quantidade de pelo menos um sabor.','error');return;}
+      if(items.some(x=>!Number.isInteger(x.quantity)||x.quantity<1||x.quantity>x.max)){showToast('Revise as quantidades: elas não podem superar o saldo disponível.','error');return;}
+      const button=document.getElementById('stock-transfer-confirm');button.disabled=true;button.textContent='Processando...';
+      try{const {data,error}=await supabaseClient.rpc('pdv_transfer_stock_batch',{p_items:items.map(x=>({product_id:x.product_id,quantity:x.quantity})),p_from:from,p_to:to,p_return:from==='cooler'});if(error)throw error;
+        document.getElementById('stock-transfer-modal').classList.add('hidden');await loadProductsFromCloud();await loadInventory();showToast('Transferência concluída: '+data.units_transferred+' unidade(s) em '+data.products_transferred+' sabor(es).');
+      }catch(err){console.error(err);showToast(err.message||'Não foi possível concluir a transferência.','error');}finally{button.disabled=false;button.textContent='Confirmar transferência';}
+    }
+    document.getElementById('inventory-transfer-open').addEventListener('click',openStockTransferModal);
+    document.getElementById('stock-transfer-from').addEventListener('change',async()=>{const f=document.getElementById('stock-transfer-from').value;document.getElementById('stock-transfer-to').innerHTML=(currentUserLocations||[]).map(x=>x.location_id).filter(id=>id!==f).map(id=>'<option value="'+id+'">'+(id==='loja'?'Loja':'Cooler')+'</option>').join('');await loadStockTransferItems();});
+    document.getElementById('stock-transfer-close').addEventListener('click',()=>document.getElementById('stock-transfer-modal').classList.add('hidden'));
+    document.getElementById('stock-transfer-cancel').addEventListener('click',()=>document.getElementById('stock-transfer-modal').classList.add('hidden'));
+    document.getElementById('stock-transfer-confirm').addEventListener('click',submitStockTransfer);
     document.getElementById('inventory-refresh').addEventListener('click',async()=>{try{await loadInventory();}catch(e){showToast('Não foi possível atualizar o estoque.','error');}});
     document.getElementById('inventory-return-all')?.addEventListener('click',async()=>{if(currentLocationId!=='cooler')return;if(!confirm('Confirma devolver todo o saldo restante do Cooler para a Loja? Esta operação será registrada no histórico.'))return;const button=document.getElementById('inventory-return-all');button.disabled=true;try{const {data,error}=await supabaseClient.rpc('pdv_return_all_cooler_stock');if(error)throw error;await loadProductsFromCloud();await loadInventory();showToast(`${data?.units_returned||0} unidade(s) devolvida(s) de ${data?.products_returned||0} sabor(es) para a Loja.`);}catch(err){console.error(err);showToast(err.message||'Não foi possível concluir a devolução em lote.','error');}finally{button.disabled=false;}});
 
