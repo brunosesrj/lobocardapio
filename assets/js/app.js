@@ -542,6 +542,10 @@
       document.getElementById('product-photo-file').value = '';
       document.getElementById('product-available').checked = true;
       document.getElementById('product-contains-alcohol').checked = false;
+      document.getElementById('product-stock-location').value = currentLocationId || 'cooler';
+      document.getElementById('product-stock-initial').value = '0';
+      document.getElementById('product-stock-minimum').value = '0';
+      document.getElementById('product-stock-initial').disabled = false;
       pendingPhotoDataUrl = '';
       updatePhotoPreview('');
       document.getElementById('form-heading').textContent = 'Cadastrar Novo Produto';
@@ -571,6 +575,10 @@
       document.getElementById('product-description').value = prod.description;
       document.getElementById('product-available').checked = prod.available;
       document.getElementById('product-contains-alcohol').checked = !!prod.containsAlcohol;
+      document.getElementById('product-stock-location').value = currentLocationId || 'cooler';
+      document.getElementById('product-stock-initial').value = String(prod.stockQuantity || 0);
+      document.getElementById('product-stock-initial').disabled = true;
+      document.getElementById('product-stock-minimum').value = String(prod.stockMinimum || 0);
       pendingPhotoDataUrl = prod.photo;
       document.getElementById('product-photo-url').value = prod.photo.startsWith('http') ? prod.photo : '';
       updatePhotoPreview(prod.photo);
@@ -859,18 +867,43 @@
       const description = document.getElementById('product-description').value.trim();
       const available = document.getElementById('product-available').checked;
       const contains_alcohol = document.getElementById('product-contains-alcohol').checked;
+      const stockLocation = document.getElementById('product-stock-location').value;
+      const initialStock = Number(document.getElementById('product-stock-initial').value);
+      const minimumStock = Number(document.getElementById('product-stock-minimum').value);
+      if (!Number.isInteger(initialStock) || initialStock < 0 || !Number.isInteger(minimumStock) || minimumStock < 0) {
+        showToast('Saldo inicial e estoque mínimo devem ser números inteiros iguais ou maiores que zero.', 'error'); return;
+      }
       const photo = pendingPhotoDataUrl || document.getElementById('product-photo-url').value.trim();
-      if (!photo) { showToast('Adicione uma foto do aparelho ou cole o link da imagem.', 'error'); return; }
+      if (!photo) { showToast('Adicione uma foto do produto ou cole o link da imagem.', 'error'); return; }
       try {
         const photoUrl = await uploadPhoto(photo);
-        const payload = { name, category, description, photo_url: photoUrl, available, contains_alcohol };
-        let result;
-        if (id) result = await supabaseClient.from('products').update(payload).eq('id', id);
-        else result = await supabaseClient.from('products').insert(payload);
-        if (result.error) throw result.error;
+        const payload = { name, category, description, photo_url: photoUrl, available, contains_alcohol, stock_control_enabled: true };
+        if (id) {
+          const { error } = await supabaseClient.from('products').update(payload).eq('id', id);
+          if (error) throw error;
+          const { error: stockError } = await supabaseClient.from('pdv_product_inventory')
+            .upsert({ product_id: id, location_id: stockLocation, quantity: Number(appState.products.find(p => p.id === id)?.stockQuantity || 0), minimum: minimumStock, updated_at: new Date().toISOString() }, { onConflict: 'product_id,location_id' });
+          if (stockError) throw stockError;
+        } else {
+          const { data: created, error } = await supabaseClient.from('products').insert(payload).select('id').single();
+          if (error) throw error;
+          const inventoryRows = ['loja', 'cooler'].map(location_id => ({
+            product_id: created.id, location_id,
+            quantity: location_id === stockLocation ? initialStock : 0,
+            minimum: location_id === stockLocation ? minimumStock : 0
+          }));
+          const { error: stockError } = await supabaseClient.from('pdv_product_inventory').insert(inventoryRows);
+          if (stockError) throw stockError;
+          const { error: movementError } = await supabaseClient.from('pdv_inventory_movements').insert({
+            product_id: created.id, location_id: stockLocation, movement_type: 'initial',
+            quantity_delta: initialStock, quantity_before: 0, quantity_after: initialStock,
+            created_by: currentUser?.id || null, notes: 'Saldo inicial informado no cadastro do produto'
+          });
+          if (movementError) throw movementError;
+        }
         showToast(id ? 'Produto atualizado!' : 'Novo produto adicionado ao cardápio!');
         resetProductForm(); activeAdminTab = 'products'; await loadProductsFromCloud(); renderViews();
-      } catch (err) { console.error(err); showToast('Erro ao salvar. Confira sua conexão e as permissões do Supabase.', 'error'); }
+      } catch (err) { console.error(err); showToast(err.message || 'Erro ao salvar. Confira a conexão e as permissões do Supabase.', 'error'); }
     });
 
     // Admin List Actions
