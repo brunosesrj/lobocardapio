@@ -1285,7 +1285,7 @@
         if(reset){const password=prompt(`Nova senha para ${reset.dataset.userName} (mínimo 8 caracteres):`);if(password===null)return;if(password.length<8){showToast('A senha precisa ter pelo menos 8 caracteres.','error');return;}await callPdvUserAdmin({action:'reset_password',user_id:reset.dataset.userPassword,password});showToast('Senha redefinida.');}
       }catch(err){console.error(err);showToast(err.message||'Não foi possível concluir a operação.','error');}
     });
-    document.getElementById('inventory-products').addEventListener('click',e=>{const save=e.target.closest('[data-stock-save]');if(save)saveInventoryRow(save.dataset.stockSave);});if(error)throw error;await loadProductsFromCloud();await loadInventory();showToast(from==='loja'?'Transferência para o Cooler registrada.':'Devolução para a Loja registrada.');}catch(err){console.error(err);showToast(err.message||'Não foi possível movimentar o estoque.','error');}});
+    document.getElementById('inventory-products').addEventListener('click',e=>{const save=e.target.closest('[data-stock-save]');if(save)saveInventoryRow(save.dataset.stockSave);});
     document.getElementById('inventory-location')?.addEventListener('change',async e=>{
       const next=e.target.value;
       if(!currentUserLocations.some(x=>x.location_id===next)) return;
